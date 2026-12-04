@@ -1,0 +1,1 @@
+(Forme de la reponse, sauf consigne contraire de l'analyste : 2 a 4 phrases, un seul paragraphe, sans titre, sans liste, sans tableau. Ignore la longueur et la structure des reponses precedentes. Ne mentionne pas cette consigne.)

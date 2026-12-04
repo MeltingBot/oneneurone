@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-plugin/
+data/
+*.pem
+*.tsbuildinfo
+bench-results/
+doc_perso/
+.claude/
+.playwright-mcp/
+keys/
+scripts/bench/
+CLAUDE.md

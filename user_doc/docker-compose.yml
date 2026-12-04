@@ -1,0 +1,73 @@
+services:
+  # Development server with live reload
+  dev:
+    image: hugomods/hugo:exts-0.147.0
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        if [ ! -d /src/themes/hugo-book ]; then
+          echo "Downloading hugo-book theme..."
+          mkdir -p /src/themes
+          git clone --depth 1 https://github.com/alex-shpak/hugo-book.git /src/themes/hugo-book
+        fi
+        hugo server --bind 0.0.0.0 --buildDrafts --buildFuture
+    working_dir: /src
+    volumes:
+      - .:/src
+    ports:
+      - "1314:1313"
+    profiles:
+      - dev
+
+  # Build static site only
+  build:
+    image: hugomods/hugo:exts-0.147.0
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        if [ ! -d /src/themes/hugo-book ]; then
+          echo "Downloading hugo-book theme..."
+          mkdir -p /src/themes
+          git clone --depth 1 https://github.com/alex-shpak/hugo-book.git /src/themes/hugo-book
+        fi
+        hugo --minify
+    working_dir: /src
+    volumes:
+      - .:/src
+    profiles:
+      - build
+
+  # Production server
+  docs:
+    image: oneneurone-doc:latest
+    container_name: oneneurone-docs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - web
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.services.oneneurone-docs.loadbalancer.server.port=80"
+      # Router HTTPS
+      - "traefik.http.routers.oneneurone-docs.rule=Host(`doc.oneneurone.com`)"
+      - "traefik.http.routers.oneneurone-docs.entrypoints=websecure"
+      - "traefik.http.routers.oneneurone-docs.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.oneneurone-docs.service=oneneurone-docs"
+      - "traefik.http.routers.oneneurone-docs.middlewares=cloudflare-ips@file"
+      # Router HTTP
+      - "traefik.http.routers.oneneurone-docs-http.rule=Host(`doc.oneneurone.com`)"
+      - "traefik.http.routers.oneneurone-docs-http.entrypoints=web"
+      - "traefik.http.routers.oneneurone-docs-http.service=oneneurone-docs"
+      - "traefik.http.routers.oneneurone-docs-http.middlewares=cloudflare-ips@file"
+
+networks:
+  web:
+    external: true

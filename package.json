@@ -1,0 +1,46 @@
+{
+  "name": "oneneurone",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "description": "AI plugin for ZeroNeurone — L'enquête augmentée, l'analyste souverain",
+  "main": "src/plugin.ts",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:dev": "tsc -b && vite build --minify false",
+    "build:plugin": "vite build --config vite.config.plugin.ts",
+    "build:plugin:dev": "vite build --config vite.config.plugin.ts --minify false",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "preview": "vite preview",
+    "publish:plugin": "bash scripts/publish-plugin.sh",
+    "deploy:dev": "bash scripts/deploy-dev.sh",
+    "build:doc": "export $(grep -v '^#' .env 2>/dev/null | xargs) 2>/dev/null; docker build -t ${DOCKER_REGISTRY:-oneneurone}-doc:latest ./user_doc"
+  },
+  "peerDependencies": {
+    "zeroneurone-app": "*"
+  },
+  "dependencies": {
+    "@mlc-ai/web-llm": "^0.2.79",
+    "dexie": "^4.2.1",
+    "gliner": "^0.0.19"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "@types/react": "^19.2.5",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "tailwindcss": "^4.1.18",
+    "terser": "^5.46.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.4"
+  },
+  "keywords": [
+    "investigation",
+    "osint",
+    "ai",
+    "plugin",
+    "zeroneurone"
+  ],
+  "license": "EUPL-1.2"
+}

@@ -1,0 +1,41 @@
+[nav_getting_started]
+other = "Demarrage"
+
+[nav_features]
+other = "Fonctionnalites"
+
+[nav_privacy]
+other = "Confidentialite"
+
+[nav_license]
+other = "Licence"
+
+[toc_title]
+other = "Sur cette page"
+
+[last_updated]
+other = "Derniere mise a jour"
+
+[edit_page]
+other = "Modifier cette page"
+
+[next_page]
+other = "Suivant"
+
+[prev_page]
+other = "Precedent"
+
+[on_this_page]
+other = "Sur cette page"
+
+[mode_zero]
+other = "Mode Zero"
+
+[mode_one]
+other = "Mode One"
+
+[local]
+other = "Local"
+
+[cloud]
+other = "Cloud"

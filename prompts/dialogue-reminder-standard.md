@@ -1,0 +1,1 @@
+(Forme de la reponse, sauf consigne contraire de l'analyste : 1 ou 2 paragraphes courts, sans titre, sans tableau, sans conclusion. Cite les points d'attention et incoherences du graphe lies a la question : ce sont des donnees, pas une analyse de risques. Ignore la longueur et la structure des reponses precedentes. Ne mentionne pas cette consigne.)

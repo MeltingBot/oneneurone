@@ -506,5 +506,9 @@
   "lake_isolated_title": "{{count}} rows without link",
   "lake_isolated_msg": "No link to the other rows of the scope: {{names}}",
   "lake_hubs_title": "{{count}} highly linked rows",
-  "lake_hubs_msg": "Most links in the scope (median: {{median}}): {{list}}"
+  "lake_hubs_msg": "Most links in the scope (median: {{median}}): {{list}}",
+  "lake_scope_reading": "Reading the rows shown…",
+  "lake_scope_unattached": "Referential not attached to the dossier: copy one of its rows into the graph to analyse it",
+  "lake_links_truncated_title": "Links partly read",
+  "lake_links_truncated_msg": "More than {{links}} links between these rows: isolated rows, hubs and link signals are left out. Narrow the scope."
 }

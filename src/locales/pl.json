@@ -491,5 +491,9 @@
   "lake_isolated_title": "{{count}} wierszy bez powiązań",
   "lake_isolated_msg": "Brak powiązań z innymi wierszami zakresu: {{names}}",
   "lake_hubs_title": "{{count}} silnie powiązanych wierszy",
-  "lake_hubs_msg": "Najwięcej powiązań w zakresie (mediana: {{median}}): {{list}}"
+  "lake_hubs_msg": "Najwięcej powiązań w zakresie (mediana: {{median}}): {{list}}",
+  "lake_scope_reading": "Odczyt wyświetlonych wierszy…",
+  "lake_scope_unattached": "Słownik niepowiązany z teczką: skopiuj jeden z jego wierszy do grafu, aby go przeanalizować",
+  "lake_links_truncated_title": "Powiązania odczytane częściowo",
+  "lake_links_truncated_msg": "Ponad {{links}} powiązań między tymi wierszami: pominięto wiersze izolowane, węzły i sygnały powiązań. Zawęź zakres."
 }

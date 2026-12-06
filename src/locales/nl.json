@@ -491,5 +491,9 @@
   "lake_isolated_title": "{{count}} rijen zonder koppeling",
   "lake_isolated_msg": "Geen koppeling met de andere rijen van de selectie: {{names}}",
   "lake_hubs_title": "{{count}} sterk gekoppelde rijen",
-  "lake_hubs_msg": "Meeste koppelingen in de selectie (mediaan: {{median}}): {{list}}"
+  "lake_hubs_msg": "Meeste koppelingen in de selectie (mediaan: {{median}}): {{list}}",
+  "lake_scope_reading": "Getoonde rijen worden gelezen…",
+  "lake_scope_unattached": "Referentie niet gekoppeld aan het dossier: kopieer een van de rijen naar de graaf om ze te analyseren",
+  "lake_links_truncated_title": "Koppelingen deels gelezen",
+  "lake_links_truncated_msg": "Meer dan {{links}} koppelingen tussen deze rijen: geïsoleerde rijen, knooppunten en koppelingssignalen worden weggelaten. Verklein de selectie."
 }

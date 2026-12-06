@@ -450,7 +450,9 @@ export interface LakeAnalysis {
 
 export function analyzeLake(graph: LakeGraph): LakeAnalysis {
   const index = lakeIndex(graph);
-  return { graph, index, signals: computeSignals(index) };
+  // Links not all read: only the signals of the rows' properties hold
+  const signals = computeSignals(index).filter((s) => !graph.linksTruncated || s.kind === 'shared_value');
+  return { graph, index, signals };
 }
 
 const SIGNAL_TYPE: Record<SignalKind, ImpulseType> = {
@@ -488,8 +490,11 @@ export function lakeAlgorithmicImpulses(dossierId: string, a: LakeAnalysis): Imp
     };
     out.push(lakeImpulse(dossierId, a.graph, labelOf, SIGNAL_TYPE[sig.kind], t(`lake_sig_${sig.kind}_title`, vars), t(`lake_sig_${sig.kind}_msg`, vars), sig.elementIds));
   }
-  // Degrees among the rows of the scope (links read only)
-  if (a.graph.links.length > 0 || a.graph.rows.length > 1) {
+  // Links not all read: no degree is right, say so
+  if (a.graph.linksTruncated) {
+    out.push({ ...makeImpulse(dossierId, 'suggestion', t('lake_links_truncated_title'), t('lake_links_truncated_msg', { links: a.graph.links.length })), lake: a.graph.lake });
+  } else if (a.graph.links.length > 0 || a.graph.rows.length > 1) {
+    // Degrees among the rows of the scope
     const degree = new Map<string, number>(a.graph.rows.map((r) => [r.id, 0]));
     for (const l of a.graph.links) {
       if (!degree.has(l.fromId) || !degree.has(l.toId) || l.fromId === l.toId) continue;
@@ -520,10 +525,8 @@ export function lakeSignalsMaterial(a: LakeAnalysis): { material: string; sessio
 
 /** Impulses worded by the model from the signals of the rows of a scope. */
 export async function generateLakeLLMImpulses(config: SynapseConfig, dossierId: string, a: LakeAnalysis, signal?: AbortSignal): Promise<Impulse[]> {
-  if (a.signals.length === 0) {
-    const t = getServiceT();
-    return [{ ...makeImpulse(dossierId, 'suggestion', t('signals_none_title'), t('signals_none_msg')), source: 'llm', lake: a.graph.lake }];
-  }
+  // Nothing to word: the computed impulses already say so
+  if (a.signals.length === 0) return [];
   const { material, session } = lakeSignalsMaterial(a);
   return (await wordSignals(config, dossierId, material, session, null, signal)).map(({ impulse, elementIds }) => ({
     ...impulse,

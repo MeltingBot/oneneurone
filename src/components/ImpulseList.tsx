@@ -605,7 +605,9 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
 
       {lakeScope && (
         <p className="px-3 py-1 text-xs text-text-tertiary border-b border-border-default shrink-0">
-          {lakeScope.source === 'none'
+          {lakeScope.reason
+            ? t(`lake_scope_${lakeScope.reason}`)
+            : lakeScope.source === 'none'
             ? t('lake_scope_none', { total: lakeScope.total })
             : t('lake_scope_line', { what: t(`lake_scope_${lakeScope.source}`), count: lakeScope.ids.length, total: lakeScope.total })}
         </p>

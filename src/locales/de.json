@@ -491,5 +491,9 @@
   "lake_isolated_title": "{{count}} Zeilen ohne Verbindung",
   "lake_isolated_msg": "Keine Verbindung zu den anderen Zeilen des Umfangs: {{names}}",
   "lake_hubs_title": "{{count}} stark verbundene Zeilen",
-  "lake_hubs_msg": "Die meisten Verbindungen im Umfang (Median: {{median}}): {{list}}"
+  "lake_hubs_msg": "Die meisten Verbindungen im Umfang (Median: {{median}}): {{list}}",
+  "lake_scope_reading": "Angezeigte Zeilen werden gelesen…",
+  "lake_scope_unattached": "Referenz nicht mit der Akte verknüpft: Kopieren Sie eine ihrer Zeilen in den Graphen, um sie zu analysieren",
+  "lake_links_truncated_title": "Verbindungen teilweise gelesen",
+  "lake_links_truncated_msg": "Mehr als {{links}} Verbindungen zwischen diesen Zeilen: isolierte Zeilen, Knoten und Verbindungssignale werden ausgelassen. Umfang eingrenzen."
 }

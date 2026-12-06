@@ -506,5 +506,9 @@
   "lake_isolated_title": "{{count}} lignes sans lien",
   "lake_isolated_msg": "Aucun lien vers les autres lignes de la portée : {{names}}",
   "lake_hubs_title": "{{count}} lignes très reliées",
-  "lake_hubs_msg": "Le plus de liens dans la portée (médiane : {{median}}) : {{list}}"
+  "lake_hubs_msg": "Le plus de liens dans la portée (médiane : {{median}}) : {{list}}",
+  "lake_scope_reading": "Lecture des lignes affichées…",
+  "lake_scope_unattached": "Référentiel non rattaché au dossier : copiez une de ses lignes dans le graphe pour l'analyser",
+  "lake_links_truncated_title": "Liens lus en partie",
+  "lake_links_truncated_msg": "Plus de {{links}} liens entre ces lignes : les lignes isolées, les pôles et les signaux de liens sont laissés de côté. Réduisez la portée."
 }

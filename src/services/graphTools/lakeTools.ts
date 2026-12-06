@@ -77,6 +77,8 @@ export interface LakeScope {
   source: 'picked' | 'shown' | 'all' | 'none';
   ids: string[];
   total: number;
+  /** With source none: its views still read, or a referential not attached */
+  reason?: 'reading' | 'unattached';
 }
 
 /** Subset of ZN's `DataLakeAPI` (plugin-api.d.ts) the tools use */

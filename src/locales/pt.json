@@ -443,5 +443,9 @@
   "lake_isolated_title": "{{count}} linhas sem ligação",
   "lake_isolated_msg": "Nenhuma ligação às outras linhas do âmbito: {{names}}",
   "lake_hubs_title": "{{count}} linhas muito ligadas",
-  "lake_hubs_msg": "Mais ligações no âmbito (mediana: {{median}}): {{list}}"
+  "lake_hubs_msg": "Mais ligações no âmbito (mediana: {{median}}): {{list}}",
+  "lake_scope_reading": "A ler as linhas mostradas…",
+  "lake_scope_unattached": "Referencial não associado ao dossiê: copie uma das suas linhas para o grafo para o analisar",
+  "lake_links_truncated_title": "Ligações lidas em parte",
+  "lake_links_truncated_msg": "Mais de {{links}} ligações entre estas linhas: as linhas isoladas, os polos e os sinais de ligações ficam de fora. Reduza o âmbito."
 }

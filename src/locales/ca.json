@@ -491,5 +491,9 @@
   "lake_isolated_title": "{{count}} files sense vincle",
   "lake_isolated_msg": "Cap vincle amb les altres files de l'abast: {{names}}",
   "lake_hubs_title": "{{count}} files molt vinculades",
-  "lake_hubs_msg": "Més vincles a l'abast (mediana: {{median}}): {{list}}"
+  "lake_hubs_msg": "Més vincles a l'abast (mediana: {{median}}): {{list}}",
+  "lake_scope_reading": "Llegint les files mostrades…",
+  "lake_scope_unattached": "Referencial no vinculat a l'expedient: copieu una de les seves files al graf per analitzar-lo",
+  "lake_links_truncated_title": "Vincles llegits en part",
+  "lake_links_truncated_msg": "Més de {{links}} vincles entre aquestes files: s'ometen les files aïllades, els pols i els senyals de vincles. Reduïu l'abast."
 }

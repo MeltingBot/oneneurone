@@ -491,5 +491,9 @@
   "lake_isolated_title": "{{count}} righe senza legame",
   "lake_isolated_msg": "Nessun legame con le altre righe dell'ambito: {{names}}",
   "lake_hubs_title": "{{count}} righe molto collegate",
-  "lake_hubs_msg": "Più legami nell'ambito (mediana: {{median}}): {{list}}"
+  "lake_hubs_msg": "Più legami nell'ambito (mediana: {{median}}): {{list}}",
+  "lake_scope_reading": "Lettura delle righe mostrate…",
+  "lake_scope_unattached": "Referenziale non collegato al fascicolo: copia una delle sue righe nel grafo per analizzarlo",
+  "lake_links_truncated_title": "Legami letti in parte",
+  "lake_links_truncated_msg": "Più di {{links}} legami tra queste righe: righe isolate, poli e segnali di legame sono tralasciati. Restringi l'ambito."
 }

@@ -103,6 +103,7 @@ const valueText = (v: unknown): string => (v == null ? '' : typeof v === 'object
 export function lakeExtractionSource(g: LakeGraph): ExtractionSource {
   return {
     elementIds: [],
+    perRow: true,
     texts: g.rows.map((r) => ({
       elementLabel: r.label,
       reference: `${g.lakeName} · ${r.label}`,

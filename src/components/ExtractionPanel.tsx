@@ -964,7 +964,13 @@ export function ExtractionPanel({ dossierId }: ExtractionPanelProps) {
           >
             <Scan className="w-6 h-6 text-text-tertiary mb-2" />
             <p className="text-sm text-text-tertiary mb-4">
-              {lakeScope?.source === 'none' ? t('lake_scope_none', { total: lakeScope.total }) : t('extract_selection')}
+              {!lakeScope
+                ? t('extract_selection')
+                : lakeScope.reason
+                ? t(`lake_scope_${lakeScope.reason}`)
+                : lakeScope.source === 'none'
+                ? t('lake_scope_none', { total: lakeScope.total })
+                : t('lake_scope_line', { what: t(`lake_scope_${lakeScope.source}`), count: lakeScope.ids.length, total: lakeScope.total })}
             </p>
 
             {/* File drop zone */}

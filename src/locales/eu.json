@@ -491,5 +491,9 @@
   "lake_isolated_title": "{{count}} lerro loturarik gabe",
   "lake_isolated_msg": "Ez dago loturarik esparruko beste lerroekin: {{names}}",
   "lake_hubs_title": "{{count}} lerro oso lotuta",
-  "lake_hubs_msg": "Lotura gehien esparruan (mediana: {{median}}): {{list}}"
+  "lake_hubs_msg": "Lotura gehien esparruan (mediana: {{median}}): {{list}}",
+  "lake_scope_reading": "Erakutsitako lerroak irakurtzen…",
+  "lake_scope_unattached": "Erreferentziala ez dago espedienteari lotuta: kopiatu bere lerroetako bat grafora aztertzeko",
+  "lake_links_truncated_title": "Loturak zati batean irakurrita",
+  "lake_links_truncated_msg": "{{links}} lotura baino gehiago lerro hauen artean: lerro isolatuak, poloak eta lotura-seinaleak alde batera uzten dira. Murriztu esparrua."
 }

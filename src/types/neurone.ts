@@ -321,8 +321,6 @@ export interface ExtractionSource {
   }[];
   /** Assets whose text could not be read (PDF scanne, extraction echouee). */
   assetsWithoutText?: { elementLabel: string; filename: string; assetId: string }[];
-  /** One text per DataLake row: a name's source is the rows that hold it, never all of them */
-  perRow?: boolean;
 }
 
 /** 'sanitizing' = local GLiNER pre-pass (cloud + sanitization only); 'extracting' = classify + NER call to the LLM. */

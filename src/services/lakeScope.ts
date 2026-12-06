@@ -3,9 +3,8 @@ import { getHostAPI } from '../hostAPI.ts';
 import { DOSSIER_LAKE_ID, type LakeAPI, type LakeElementRow, type LakeLinkRow, type LakeReads, type LakeScope } from './graphTools/lakeTools.ts';
 import { GraphIndex, type RawElement, type RawLink } from './graphTools/graphIndex.ts';
 import { dossierReads, DOSSIER_LAKE_NAME } from './graphDialogueService.ts';
-import type { ExtractionSource } from '../types/neurone.ts';
 
-// ─── The rows Impulsions and Extraction work on in the DataLake shown ──
+// ─── The rows Impulsions works on in the DataLake shown ──
 //
 // ZN (api.datalake contract 8) gives the scope: the rows picked, else those
 // its views put forward (a query's answer, the temporal window), else the
@@ -15,8 +14,6 @@ import type { ExtractionSource } from '../types/neurone.ts';
 export const LAKE_SCOPE_CONTRACT = 8;
 /** Rows at most the impulses compute their signals on */
 export const IMPULSE_LAKE_ROWS = 2000;
-/** Rows at most an extraction reads (their text goes to the model) */
-export const EXTRACTION_LAKE_ROWS = 200;
 /** Links among the rows read at most */
 const LINKS_READ = 20_000;
 
@@ -91,31 +88,6 @@ export async function readLakeGraph(dossierId: string, scope: LakeScope, withLin
     ? await reads.linksAmong(rows.map((r) => r.id), { limit: LINKS_READ })
     : { links: [], truncated: false };
   return { lake, lakeName, scope, rows, links: among.links, linksTruncated: among.truncated };
-}
-
-const valueText = (v: unknown): string => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-
-/**
- * The rows as an extraction source: one text per row (label, type, source,
- * properties, notes), cited by its DataLake and label. No graph element
- * comes from it: the entities accepted are linked to none.
- */
-export function lakeExtractionSource(g: LakeGraph): ExtractionSource {
-  return {
-    elementIds: [],
-    perRow: true,
-    texts: g.rows.map((r) => ({
-      elementLabel: r.label,
-      reference: `${g.lakeName} · ${r.label}`,
-      content: [
-        r.label,
-        r.kind ? `Type : ${r.kind}` : '',
-        r.source ? `Source : ${r.source}` : '',
-        ...Object.entries(r.properties ?? {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k} : ${valueText(v)}`),
-        r.notes ?? '',
-      ].filter(Boolean).join('\n'),
-    })),
-  };
 }
 
 /** The rows and their links as a graph index, a row's kind as its type (for the signals). */

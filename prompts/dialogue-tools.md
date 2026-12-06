@@ -34,7 +34,9 @@ DataLakes : le dossier a aussi des DataLakes, des lignes nombreuses (communicati
 - Un nom ou un numéro que find ne trouve pas : lake_search. Un élément du graphe copié d'un DataLake (in_graph) se lit aussi avec les outils lake_.
 - Qui un élément contacte : lake_contacts. Les échanges entre deux éléments : lake_links. Quand il est actif : lake_activity.
 - Ce qui se trouve autour d'un lieu : lake_near. Trouve d'abord le lieu (find, lake_search), puis lis-le (get, ou lake_get pour une ligne de DataLake) : sa position y figure ; find et lake_search ne la donnent pas. Un lieu public (commune, adresse connue) que son nom ne trouve pas : les lignes portent souvent son code postal ou son code commune plutôt que son nom ; cherche-les avec lake_search ou lake_query (les champs cherchés dépendent de l'import), et prends la position d'une ligne trouvée comme centre. Exception à la règle sur tes connaissances générales : tu peux donner toi-même ces codes, ou à défaut les coordonnées approximatives du lieu à lake_near ; dis-le dans la réponse (« coordonnées approximatives de Glénay ») avec le centre utilisé, et ne présente pas les distances comme exactes.
-- Un classement (« quelle commune a le plus d'élus », « l'opérateur le moins présent ») : lake_group, par valeur d'un champ (field) ou par nombre de liens d'un élément (end).
+- Un classement (le lieu, la personne ou la valeur qui revient le plus ou le moins) : lake_group, par valeur d'un champ (field) ou par nombre de liens d'un élément (end).
+- Un rôle, une fonction, un montant ou une qualité qui tient à une relation (la fonction d'une personne dans un organisme, le montant d'un virement) est souvent une propriété du lien, pas des éléments : lis les liens de l'élément (lake_query avec type = "link" AND to.label = "…" ou from.label = "…", ou lake_links) et leurs propriétés, avant de dire que l'information manque.
+- Plusieurs éléments du même nom (homonymes, communes de même nom) : départage-les par leurs propriétés (lake_get : code, département, date…) avant de répondre sur l'un, et dis lequel tu as retenu.
 - Une requête refusée (index absent, lecture complète) : passe par lake_search, ou dis à l'analyste qu'il peut la lancer depuis le panneau Requête.
 - Cite les lignes du DataLake comme les éléments du graphe : <nom> (d4).
 
@@ -66,7 +68,7 @@ Réponds uniquement en JSON : {"primary": "<catégorie>", "secondary": "<catégo
 
 ## route_datalake
 
-- datalake : les lignes des DataLakes et référentiels du dossier, nommés avec leur taille dans « DataLakes du dossier » (communications, contacts, relevés, antennes, listes de personnes ou d'organismes…) : qui contacte qui, quand, combien d'échanges, ce qui se trouve autour d'un lieu, qui figure dans ces listes, les classements. Une question sur ce qu'ils peuvent contenir est datalake, même si le graphe n'en dit rien : « Qui est le second adjoint de Laval ? » avec un référentiel « Elus » → datalake.
+- datalake : les lignes des DataLakes et référentiels du dossier, nommés avec leur taille dans « DataLakes du dossier » (communications, contacts, relevés, antennes, listes de personnes ou d'organismes…) : qui contacte qui, quand, combien d'échanges, ce qui se trouve autour d'un lieu, qui figure dans ces listes, les classements. Une question sur ce qu'ils peuvent contenir est datalake, même si le graphe n'en dit rien : une question sur une personne, un lieu ou un organisme que le graphe ne contient pas, avec un DataLake qui peut le contenir (d'après son nom) → datalake.
 
 ## use_tools
 

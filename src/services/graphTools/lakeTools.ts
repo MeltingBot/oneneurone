@@ -232,6 +232,9 @@ export interface LakeContext {
 const NOTES_MAX = 300;
 const PROP_MAX = 200;
 const MAX_PROPS = 25;
+/** Properties of a link in a list (lake_links, lake_query), and their length: lake_get gives them all */
+const LINK_PROPS = 6;
+const LINK_PROP_MAX = 80;
 const FAR = 8.64e15;
 /** Rows read in the box around a point before keeping those within the radius */
 const NEAR_READ = 2000;
@@ -452,6 +455,13 @@ function linkRow(ctx: LakeContext, lake: LakeSource, row: LakeLinkRow, labels: M
     out.source = row.source ? truncateText(row.source, PROP_MAX) : undefined;
     out.notes = row.notes ? truncateText(row.notes, NOTES_MAX) : undefined;
     props(row, out);
+  } else {
+    // A link's own facts (a function, a role, an amount) are often in its properties: a few, short, in lists too
+    const list = Object.entries(row.properties ?? {}).filter(([, v]) => v != null && v !== '');
+    if (list.length > 0) {
+      out.properties = Object.fromEntries(list.slice(0, LINK_PROPS).map(([k, v]) => [k, truncateText(valueText(v), LINK_PROP_MAX)]));
+      if (list.length > LINK_PROPS) out.other_properties = list.length - LINK_PROPS;
+    }
   }
   return compact(out);
 }

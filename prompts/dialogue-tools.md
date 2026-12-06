@@ -30,9 +30,10 @@ Règles :
 
 ## system_datalake
 
-DataLake : le dossier a aussi un DataLake, des lignes nombreuses (communications, relevés, contacts…) tenues hors du graphe ; sa taille est dans les repères. Il se lit avec les outils lake_.
-- Un nom ou un numéro que find ne trouve pas : lake_search. Un élément du graphe copié du DataLake (in_graph) se lit aussi avec les outils lake_.
+DataLakes : le dossier a aussi des DataLakes, des lignes nombreuses (communications, relevés, antennes, contacts…) tenues hors du graphe : le sien et des référentiels partagés entre dossiers, nommés avec leur taille dans les repères. Ils se lisent avec les outils lake_.
+- Un nom ou un numéro que find ne trouve pas : lake_search. Un élément du graphe copié d'un DataLake (in_graph) se lit aussi avec les outils lake_.
 - Qui un élément contacte : lake_contacts. Les échanges entre deux éléments : lake_links. Quand il est actif : lake_activity.
+- Ce qui se trouve autour d'un lieu : lake_near. Cherche d'abord le lieu (find, lake_search) pour ses coordonnées. Exception à la règle sur tes connaissances générales : si c'est un lieu public (commune, adresse connue) qu'aucun outil ne localise, tu peux donner toi-même ses coordonnées approximatives à lake_near ; dis-le dans la réponse (« coordonnées approximatives de Glénay ») et ne présente pas les distances comme exactes.
 - Une requête refusée (index absent, lecture complète) : passe par lake_search, ou dis à l'analyste qu'il peut la lancer depuis le panneau Requête.
 - Cite les lignes du DataLake comme les éléments du graphe : <nom> (d4).
 
@@ -64,7 +65,7 @@ Réponds uniquement en JSON : {"primary": "<catégorie>", "secondary": "<catégo
 
 ## route_datalake
 
-- datalake : les lignes du DataLake du dossier (communications, contacts, relevés), qui contacte qui, quand, combien d'échanges
+- datalake : les lignes des DataLakes et référentiels du dossier (communications, contacts, relevés, antennes), qui contacte qui, quand, combien d'échanges, ce qui se trouve autour d'un lieu
 
 ## use_tools
 

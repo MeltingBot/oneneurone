@@ -1,15 +1,17 @@
 // ─── DataLake tools ─────────────────────────────────────────
 //
-// Tools the model calls to read the dossier's DataLake (ZN `api.datalake`,
-// contract 6): rows too many for the graph, read by search, card, contacts,
-// links between two rows, activity over time and ZNQuery. Asynchronous,
-// unlike the graph tools; same shape of results (short ids, compact JSON).
-// Rows get short ids `d` (element) and `k` (link); a graph element copied
-// from a row stands for that row.
+// Tools the model calls to read the dossier's DataLakes (ZN `api.datalake`):
+// its own (contract 6) and the referentials it is attached to (contract 7),
+// rows too many for the graph, read by search, card, contacts, links between
+// two rows, activity over time, places around a point and ZNQuery.
+// Asynchronous, unlike the graph tools; same shape of results (short ids,
+// compact JSON). Rows get short ids `d` (element) and `k` (link); a row id
+// is unique in its DataLake only, so the session keys them by DataLake. A
+// graph element copied from a row stands for that row.
 
 import type { ToolSession } from './session.ts';
 import type { Args, JsonSchema, ToolResult } from './tools.ts';
-import { ToolError, compact, parseBound, validateAgainst } from './tools.ts';
+import { ToolError, compact, haversineKm, parseBound, validateAgainst } from './tools.ts';
 import { normalizeText, truncateText } from './text.ts';
 
 // ─── What OneNeurone reads of ZN's DataLake API ────────────
@@ -53,6 +55,20 @@ export type LakeQueryResult =
   | { status: 'scanOnly'; fields: Array<{ field: string; reason: string }> }
   | { status: 'noIndex' };
 
+type Bbox = { minLng: number; minLat: number; maxLng: number; maxLat: number };
+
+/** The reads of one DataLake, without the dossier (ZN's `DataLakeReads`, contract 7) */
+export interface LakeReads {
+  count(sel?: { scope?: string; kind?: string }): Promise<{ elements: number; links: number }>;
+  linksBetween(a: string, b: string, o: { period?: LakePeriod; limit: number; types?: string[] }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+  histogram(id: string, buckets: number, period?: LakePeriod): Promise<{ counts: number[]; span: LakePeriod } | null>;
+  inArea(bbox: Bbox, o: { limit: number; kind?: string }): Promise<{ docs: LakeElementRow[]; truncated: boolean }>;
+  search(text: string, o?: { limit?: number; in?: 'elements' | 'links' }): Promise<{ hits: Array<LakeElementRow | LakeLinkRow>; next: string | null }>;
+  get(ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
+  contacts(id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
+  query(text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+}
+
 /** Subset of ZN's `DataLakeAPI` (plugin-api.d.ts) the tools use */
 export interface LakeAPI {
   version: number;
@@ -62,25 +78,44 @@ export interface LakeAPI {
   linksBetween(dossierId: string, a: string, b: string, o: { period?: LakePeriod; limit: number; types?: string[] }):
     Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
   histogram(dossierId: string, id: string, buckets: number, period?: LakePeriod): Promise<{ counts: number[]; span: LakePeriod } | null>;
+  inArea(dossierId: string, bbox: Bbox, o: { limit: number; kind?: string }): Promise<{ docs: LakeElementRow[]; truncated: boolean }>;
   search(dossierId: string, text: string, o?: { limit?: number; in?: 'elements' | 'links' }):
     Promise<{ hits: Array<LakeElementRow | LakeLinkRow>; next: string | null }>;
   get?(dossierId: string, ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts?(dossierId: string, id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
   query?(dossierId: string, text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  /** Contract 7 */
+  referentials?(dossierId: string): Promise<Array<{ id: string; name: string; elements: number; links: number }>>;
+  referential?(dossierId: string, referentialId: string): LakeReads;
+  copyOrigin?(element: { properties: Array<{ key: string; value: unknown }> }): { id: string; referential: string | null } | null;
 }
 
-/** Contract of `api.datalake` the tools need (get, contacts, query) */
+/** Contract of `api.datalake` the tools need on the dossier's own DataLake (get, contacts, query) */
 export const LAKE_CONTRACT = 6;
+/** Contract that reads the referentials the dossier is attached to */
+export const LAKE_REFERENTIALS_CONTRACT = 7;
+/** Id of the dossier's own DataLake among the sources; a referential's is its own id */
+export const DOSSIER_LAKE_ID = 'dossier';
 
-/** The dossier's DataLake, ready to be read by the tools */
+/** One DataLake the tools read: the dossier's own, or a referential */
+export interface LakeSource {
+  id: string;
+  name: string;
+  reads: LakeReads;
+}
+
+/** The dossier's DataLakes with rows, ready to be read by the tools */
 export interface LakeAccess {
-  api: LakeAPI;
-  dossierId: string;
+  lakes: LakeSource[];
+  /** Property of a graph copy holding its row's id (`DataLake`) */
+  originProperty: string;
+  /** Where a graph copy comes from (contract 7); else read from its properties */
+  copyOrigin?: (element: { properties: Array<{ key: string; value: unknown }> }) => { id: string; referential: string | null } | null;
 }
 
 // ─── Definitions ───────────────────────────────────────────
 
-export const LAKE_TOOL_NAMES = ['lake_search', 'lake_get', 'lake_contacts', 'lake_links', 'lake_activity', 'lake_query'] as const;
+export const LAKE_TOOL_NAMES = ['lake_search', 'lake_get', 'lake_near', 'lake_contacts', 'lake_links', 'lake_query', 'lake_activity'] as const;
 export type LakeToolName = typeof LAKE_TOOL_NAMES[number];
 
 export function isLakeTool(name: string): name is LakeToolName {
@@ -89,22 +124,28 @@ export function isLakeTool(name: string): name is LakeToolName {
 
 const S = { type: 'string' as const };
 const int = (minimum: number, maximum: number) => ({ type: 'integer' as const, minimum, maximum });
+const num = (minimum: number, maximum: number) => ({ type: 'number' as const, minimum, maximum });
 
 export const LAKE_TOOL_SCHEMAS: Record<LakeToolName, JsonSchema> = {
   lake_search: {
     type: 'object',
-    properties: { query: S, in: { type: 'string', enum: ['elements', 'links'] }, limit: int(1, 20) },
+    properties: { query: S, in: { type: 'string', enum: ['elements', 'links'] }, lake: S, limit: int(1, 20) },
     required: ['query'], additionalProperties: false,
   },
   lake_get: { type: 'object', properties: { id: S }, required: ['id'], additionalProperties: false },
+  lake_near: {
+    type: 'object',
+    properties: { lat: num(-90, 90), lng: num(-180, 180), km: num(0.01, 200), kind: S, lake: S, limit: int(1, 50) },
+    required: ['lat', 'lng', 'km'], additionalProperties: false,
+  },
   lake_contacts: { type: 'object', properties: { id: S, from: S, to: S, limit: int(1, 30) }, required: ['id'], additionalProperties: false },
   lake_links: {
     type: 'object',
     properties: { a: S, b: S, from: S, to: S, type: S, limit: int(1, 50) },
     required: ['a', 'b'], additionalProperties: false,
   },
+  lake_query: { type: 'object', properties: { query: S, lake: S, limit: int(1, 50) }, required: ['query'], additionalProperties: false },
   lake_activity: { type: 'object', properties: { id: S, from: S, to: S, buckets: int(2, 24) }, required: ['id'], additionalProperties: false },
-  lake_query: { type: 'object', properties: { query: S, limit: int(1, 50) }, required: ['query'], additionalProperties: false },
 };
 
 export interface LakeToolDefinition {
@@ -134,14 +175,10 @@ const NOTES_MAX = 300;
 const PROP_MAX = 200;
 const MAX_PROPS = 25;
 const FAR = 8.64e15;
-/** Property of a graph element copied from a referential (not the dossier's DataLake): ZN's REFERENTIAL_ID_PROPERTY */
+/** Rows read in the box around a point before keeping those within the radius */
+const NEAR_READ = 2000;
+/** Property of a graph element copied from a referential: ZN's REFERENTIAL_ID_PROPERTY (contract 6 hosts) */
 const REFERENTIAL_PROPERTY = 'DataLakeRef';
-
-/** The dossier's DataLake row a graph element was copied from, as ZN's originOf: none for a referential's copy */
-function originOf(props: [string, string][], key: string): string | null {
-  if (props.some(([k, v]) => k === REFERENTIAL_PROPERTY && v)) return null;
-  return props.find(([k]) => k === key)?.[1] || null;
-}
 
 /** Run one DataLake tool call. Never throws: errors come back as `{ error, message, … }`. */
 export async function runLakeTool(name: string, args: unknown, ctx: LakeContext): Promise<ToolResult> {
@@ -153,11 +190,20 @@ export async function runLakeTool(name: string, args: unknown, ctx: LakeContext)
     return ignored.length > 0 && !('error' in out) ? { ...out, ignored } : out;
   } catch (err) {
     if (err instanceof ToolError) return { error: err.code, message: err.message, ...err.extra };
-    return { error: 'datalake_failed', message: `Lecture du DataLake impossible : ${err instanceof Error ? err.message : String(err)}` };
+    return { error: 'datalake_failed', message: `Lecture du DataLake impossible : ${errText(err)}` };
   }
 }
 
 // ─── Helpers ───────────────────────────────────────────────
+
+const errText = (err: unknown) => err instanceof Error ? err.message : String(err);
+
+/** Session key of a row: its DataLake, then its id (ids are unique in one DataLake only) */
+const rowKey = (lakeId: string, rowId: string) => `${lakeId}/${rowId}`;
+function splitKey(key: string): { lakeId: string; rowId: string } {
+  const i = key.indexOf('/');
+  return { lakeId: key.slice(0, i), rowId: key.slice(i + 1) };
+}
 
 /** Date and time, local, to the minute (a DataLake holds calls and messages) */
 function fmtTime(t: number | null | undefined): string | undefined {
@@ -181,106 +227,141 @@ function valueText(v: unknown): string {
   return String(v);
 }
 
-function need<K extends 'get' | 'contacts' | 'query'>(ctx: LakeContext, member: K): NonNullable<LakeAPI[K]> {
-  const fn = ctx.lake.api[member];
-  if (typeof fn !== 'function') throw new ToolError('datalake_unavailable', 'Cette version de ZeroNeurone ne permet pas cette lecture du DataLake.');
-  return fn.bind(ctx.lake.api) as NonNullable<LakeAPI[K]>;
-}
-
 const decoded = (ctx: LakeContext, text: string) => ctx.decode ? ctx.decode(text) : text;
 
-/** Graph elements copied from a DataLake row, by row id (cached per index) */
-const originCache = new WeakMap<object, { key: string; map: Map<string, string> }>();
+/** Name of the DataLake on each row, when there are several */
+const lakeTag = (ctx: LakeContext, lake: LakeSource) => ctx.lake.lakes.length > 1 ? lake.name : undefined;
+
+function lakeById(ctx: LakeContext, id: string): LakeSource | null {
+  return ctx.lake.lakes.find((l) => l.id === id) ?? null;
+}
+
+/** The DataLakes a call reads: the one named by `lake` (its name or id), or all */
+function lakesFor(ctx: LakeContext, name: unknown): LakeSource[] {
+  if (typeof name !== 'string' || !name.trim()) return ctx.lake.lakes;
+  const key = normalizeText(name);
+  const found = ctx.lake.lakes.find((l) => l.id === name.trim() || normalizeText(l.name) === key)
+    ?? ctx.lake.lakes.find((l) => normalizeText(l.name).includes(key));
+  if (!found) throw new ToolError('unknown_lake', `Aucun DataLake « ${name} ».`, { lakes: ctx.lake.lakes.map((l) => l.name) });
+  return [found];
+}
+
+/** The DataLake row a graph element was copied from: its session key, or null */
+function copyKey(ctx: LakeContext, props: [string, string][]): string | null {
+  const origin = ctx.lake.copyOrigin
+    ? ctx.lake.copyOrigin({ properties: props.map(([key, value]) => ({ key, value })) })
+    : (() => {
+      const id = props.find(([k]) => k === ctx.lake.originProperty)?.[1];
+      return id ? { id, referential: props.find(([k]) => k === REFERENTIAL_PROPERTY)?.[1] || null } : null;
+    })();
+  return origin ? rowKey(origin.referential ?? DOSSIER_LAKE_ID, origin.id) : null;
+}
+
+/** Graph elements copied from a DataLake row, by row key (cached per index) */
+const originCache = new WeakMap<object, { access: LakeAccess; map: Map<string, string> }>();
 function graphCopies(ctx: LakeContext): Map<string, string> {
   const index = ctx.session.index;
-  const key = ctx.lake.api.originProperty;
   const hit = originCache.get(index);
-  if (hit && hit.key === key) return hit.map;
+  if (hit && hit.access === ctx.lake) return hit.map;
   const map = new Map<string, string>();
   for (const e of index.elements.values()) {
-    const v = originOf(e.props, key);
-    if (v && !map.has(v)) map.set(v, e.id);
+    const key = copyKey(ctx, e.props);
+    if (key && !map.has(key)) map.set(key, e.id);
   }
-  originCache.set(index, { key, map });
+  originCache.set(index, { access: ctx.lake, map });
   return map;
 }
 
 /** The graph element copied from a row: its short id */
-function inGraph(ctx: LakeContext, rowId: string): string | undefined {
-  const id = graphCopies(ctx).get(rowId);
+function inGraph(ctx: LakeContext, lake: LakeSource, rowId: string): string | undefined {
+  const id = graphCopies(ctx).get(rowKey(lake.id, rowId));
   return id ? ctx.session.short('e', id) : undefined;
 }
 
-function rowRef(ctx: LakeContext, id: string, label: string) {
-  return compact({ id: ctx.session.lakeShort(id, label), label: label || undefined });
+function rowRef(ctx: LakeContext, lake: LakeSource, rowId: string, label: string) {
+  return compact({ id: ctx.session.lakeShort(rowKey(lake.id, rowId), label), label: label || undefined });
 }
 
-function elementRow(ctx: LakeContext, row: LakeElementRow, full = false): Record<string, unknown> {
+function props(row: { properties?: Record<string, unknown> }, out: Record<string, unknown>): void {
+  const list = Object.entries(row.properties ?? {}).filter(([, v]) => v != null && v !== '');
+  if (list.length === 0) return;
+  out.properties = Object.fromEntries(list.slice(0, MAX_PROPS).map(([k, v]) => [k, truncateText(valueText(v), PROP_MAX)]));
+  if (list.length > MAX_PROPS) out.other_properties = list.slice(MAX_PROPS).map(([k]) => k);
+}
+
+function elementRow(ctx: LakeContext, lake: LakeSource, row: LakeElementRow, full = false): Record<string, unknown> {
   const out: Record<string, unknown> = {
-    id: ctx.session.lakeShort(row.id, row.label),
+    id: ctx.session.lakeShort(rowKey(lake.id, row.id), row.label),
     label: row.label,
     kind: row.kind,
     date: fmtTime(row.t),
-    in_graph: inGraph(ctx, row.id),
+    lake: lakeTag(ctx, lake),
+    in_graph: inGraph(ctx, lake, row.id),
   };
   if (full) {
     if (row.geo) out.geo = { lat: row.geo.lat, lng: row.geo.lng };
-    if (row.of) out.position_of = ctx.session.lakeShort(row.of, '');
+    if (row.of) out.position_of = ctx.session.lakeShort(rowKey(lake.id, row.of), '');
     out.source = row.source ? truncateText(row.source, PROP_MAX) : undefined;
     out.notes = row.notes ? truncateText(row.notes, NOTES_MAX) : undefined;
-    const props = Object.entries(row.properties ?? {}).filter(([, v]) => v != null && v !== '');
-    if (props.length > 0) {
-      out.properties = Object.fromEntries(props.slice(0, MAX_PROPS).map(([k, v]) => [k, truncateText(valueText(v), PROP_MAX)]));
-      if (props.length > MAX_PROPS) out.other_properties = props.slice(MAX_PROPS).map(([k]) => k);
-    }
+    props(row, out);
   }
   return compact(out);
 }
 
-/** Labels of rows named by links (their ends), read at once */
-async function labelsOf(ctx: LakeContext, ids: Iterable<string>): Promise<Map<string, string>> {
+/** Labels of rows of one DataLake (the ends of links), read at once */
+async function labelsOf(ctx: LakeContext, lake: LakeSource, ids: Iterable<string>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const missing: string[] = [];
   for (const id of new Set(ids)) {
-    const known = ctx.session.lakeLabel(id);
+    const known = ctx.session.lakeLabel(rowKey(lake.id, id));
     if (known) out.set(id, known);
     else missing.push(id);
   }
-  const get = ctx.lake.api.get;
-  if (missing.length > 0 && typeof get === 'function') {
-    const rows = await get.call(ctx.lake.api, ctx.lake.dossierId, missing);
+  if (missing.length > 0) {
+    const rows = await lake.reads.get(missing);
     for (const r of rows) if (r && 'label' in r && typeof r.label === 'string') out.set(r.id, r.label);
   }
   return out;
 }
 
-function linkRow(ctx: LakeContext, row: LakeLinkRow, labels: Map<string, string>, full = false): Record<string, unknown> {
+function linkRow(ctx: LakeContext, lake: LakeSource, row: LakeLinkRow, labels: Map<string, string>, full = false): Record<string, unknown> {
   const out: Record<string, unknown> = {
-    id: ctx.session.short('k', row.id),
-    from: rowRef(ctx, row.fromId, labels.get(row.fromId) ?? ''),
-    to: rowRef(ctx, row.toId, labels.get(row.toId) ?? ''),
+    id: ctx.session.short('k', rowKey(lake.id, row.id)),
+    from: rowRef(ctx, lake, row.fromId, labels.get(row.fromId) ?? ''),
+    to: rowRef(ctx, lake, row.toId, labels.get(row.toId) ?? ''),
     at: fmtTime(row.at),
     type: row.type,
     label: row.label && row.label !== row.type ? row.label : undefined,
+    lake: lakeTag(ctx, lake),
   };
   if (full) {
     if (row.geo) out.geo = { lat: row.geo.lat, lng: row.geo.lng };
     out.source = row.source ? truncateText(row.source, PROP_MAX) : undefined;
     out.notes = row.notes ? truncateText(row.notes, NOTES_MAX) : undefined;
-    const props = Object.entries(row.properties ?? {}).filter(([, v]) => v != null && v !== '');
-    if (props.length > 0) out.properties = Object.fromEntries(props.slice(0, MAX_PROPS).map(([k, v]) => [k, truncateText(valueText(v), PROP_MAX)]));
+    props(row, out);
   }
   return compact(out);
 }
 
 const isLinkRow = (r: LakeElementRow | LakeLinkRow): r is LakeLinkRow => 'fromId' in r && 'toId' in r;
 
+interface ResolvedRow { lake: LakeSource; id: string; label: string }
+
+/** A row key handed out: its DataLake (still read) and id */
+async function fromKey(ctx: LakeContext, key: string, ref: string, param: string): Promise<ResolvedRow> {
+  const { lakeId, rowId } = splitKey(key);
+  const lake = lakeById(ctx, lakeId);
+  if (!lake) throw new ToolError('not_in_datalake', `« ${ref} » vient d'un DataLake que la discussion ne lit pas.`, { param });
+  const label = ctx.session.lakeLabel(key) || (await labelsOf(ctx, lake, [rowId])).get(rowId) || '';
+  return { lake, id: rowId, label };
+}
+
 /**
  * Element row designated by the model: a short id (d4), a graph element
- * copied from a row (e12 or its label), a row id, or a label the DataLake
- * finds once.
+ * copied from a row (e12 or its label), a row id, or a label the DataLakes
+ * find once.
  */
-async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise<{ id: string; label: string }> {
+async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise<ResolvedRow> {
   const text = String(ref ?? '').trim();
   if (/^s\d+$/i.test(text)) {
     throw new ToolError('set_not_element', `« ${ref} » est un ensemble du graphe, ce paramètre attend une ligne du DataLake.`, { param });
@@ -289,46 +370,93 @@ async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise
     throw new ToolError('link_not_element', `« ${ref} » est un lien du DataLake, ce paramètre attend un élément.`, { param, hint: 'lake_get sur ce lien donne ses deux bouts' });
   }
   if (/^d\d+$/i.test(text)) {
-    const id = ctx.session.uuid(text);
-    if (!id) throw new ToolError('not_found', `Aucune ligne « ${ref} » dans cette conversation.`, { param, hint: 'utilisez lake_search' });
-    return { id, label: ctx.session.lakeLabel(id) || (await labelsOf(ctx, [id])).get(id) || '' };
+    const key = ctx.session.uuid(text);
+    if (!key) throw new ToolError('not_found', `Aucune ligne « ${ref} » dans cette conversation.`, { param, hint: 'utilisez lake_search' });
+    return fromKey(ctx, key, ref, param);
   }
   // A graph element: the row it was copied from
   const fromGraph = (elementId: string) => {
     const e = ctx.session.index.elements.get(elementId);
-    return e ? originOf(e.props, ctx.lake.api.originProperty) : null;
+    return e ? copyKey(ctx, e.props) : null;
   };
   if (/^e\d+$/i.test(text)) {
     const id = ctx.session.uuid(text);
-    const rowId = id ? fromGraph(id) : null;
-    if (!rowId) {
-      throw new ToolError('not_in_datalake', `L'élément « ${ref} » ne vient pas du DataLake.`, { param, hint: 'cherchez son libellé avec lake_search' });
-    }
-    return { id: rowId, label: (await labelsOf(ctx, [rowId])).get(rowId) ?? '' };
+    const key = id ? fromGraph(id) : null;
+    if (!key) throw new ToolError('not_in_datalake', `L'élément « ${ref} » ne vient pas d'un DataLake.`, { param, hint: 'cherchez son libellé avec lake_search' });
+    return fromKey(ctx, key, ref, param);
   }
   const real = decoded(ctx, text);
   // A row id as written in the graph's DataLake property
-  const get = ctx.lake.api.get;
-  if (typeof get === 'function') {
-    const [row] = await get.call(ctx.lake.api, ctx.lake.dossierId, [real]);
-    if (row && !isLinkRow(row)) return { id: row.id, label: row.label };
+  const byId: ResolvedRow[] = [];
+  for (const lake of ctx.lake.lakes) {
+    try {
+      const [row] = await lake.reads.get([real]);
+      if (row && !isLinkRow(row)) byId.push({ lake, id: row.id, label: row.label });
+    } catch { /* this DataLake unreadable: the others answer */ }
   }
+  if (byId.length === 1) return byId[0]!;
   const graph = ctx.session.resolveElement(text);
   if ('id' in graph) {
-    const rowId = fromGraph(graph.id);
-    if (rowId) return { id: rowId, label: (await labelsOf(ctx, [rowId])).get(rowId) ?? '' };
+    const key = fromGraph(graph.id);
+    if (key && lakeById(ctx, splitKey(key).lakeId)) return fromKey(ctx, key, ref, param);
   }
-  const { hits } = await ctx.lake.api.search(ctx.lake.dossierId, real, { limit: 5, in: 'elements' });
-  const rows = hits.filter((h): h is LakeElementRow => !isLinkRow(h));
-  const exact = rows.filter((r) => normalizeText(r.label) === normalizeText(real));
+  const rows: Array<{ lake: LakeSource; row: LakeElementRow }> = [];
+  for (const lake of ctx.lake.lakes) {
+    try {
+      const { hits } = await lake.reads.search(real, { limit: 5, in: 'elements' });
+      for (const h of hits) if (!isLinkRow(h)) rows.push({ lake, row: h });
+    } catch { /* idem */ }
+  }
+  const exact = rows.filter((r) => normalizeText(r.row.label) === normalizeText(real));
   const chosen = exact.length === 1 ? exact[0]! : rows.length === 1 ? rows[0]! : null;
-  if (chosen) return { id: chosen.id, label: chosen.label };
-  if (rows.length > 0) {
-    throw new ToolError('ambiguous', `« ${ref} » désigne plusieurs lignes du DataLake : précisez avec un identifiant.`, {
-      param, candidates: rows.map((r) => elementRow(ctx, r)),
+  if (chosen) return { lake: chosen.lake, id: chosen.row.id, label: chosen.row.label };
+  if (rows.length > 0 || byId.length > 1) {
+    throw new ToolError('ambiguous', `« ${ref} » désigne plusieurs lignes : précisez avec un identifiant.`, {
+      param,
+      candidates: [...byId.map((r) => rowRef(ctx, r.lake, r.id, r.label)), ...rows.map((r) => elementRow(ctx, r.lake, r.row))].slice(0, 8),
     });
   }
-  throw new ToolError('not_found', `Aucune ligne « ${ref} » dans le DataLake.`, { param, hint: 'utilisez lake_search' });
+  throw new ToolError('not_found', `Aucune ligne « ${ref} » dans les DataLakes.`, { param, hint: 'utilisez lake_search' });
+}
+
+/** Runs `fn` on each DataLake; one that fails is reported, the others still answer */
+async function onEach<T>(ctx: LakeContext, lakes: LakeSource[], fn: (lake: LakeSource) => Promise<T>) {
+  const done: Array<{ lake: LakeSource; value: T }> = [];
+  const failed: Array<{ lake: string; message: string }> = [];
+  for (const lake of lakes) {
+    try {
+      done.push({ lake, value: await fn(lake) });
+    } catch (err) {
+      failed.push({ lake: lake.name, message: errText(err) });
+    }
+  }
+  if (done.length === 0 && failed.length > 0) {
+    throw new ToolError('datalake_failed', `Lecture impossible : ${failed.map((f) => `${f.lake} (${f.message})`).join(' ; ')}`);
+  }
+  return { done, failed: ctx.lake.lakes.length > 1 && failed.length > 0 ? failed : undefined };
+}
+
+/** Why ZN did not answer a query, as a tool error (own codes: not an invalid call) */
+function queryRefusal(res: Exclude<LakeQueryResult, { status: 'done' }>): Record<string, unknown> {
+  const hint = 'essayez lake_search ou lake_near, ou dites à l\'analyste de lancer la requête depuis le panneau Requête';
+  switch (res.status) {
+    case 'invalid':
+      return compact({ error: 'query_invalid', message: `Requête illisible : ${res.message}`, position: res.position, hint: 'corrigez la syntaxe ZNQuery' });
+    case 'refused':
+      return compact({
+        error: 'query_refused', message: 'Conditions sans objet sur le DataLake, ou trop larges.',
+        refused: res.refused, reached: res.reached, links_over: res.linksOver,
+        hint: 'retirez ces conditions, ou restreignez la requête (une période, un élément)',
+      });
+    case 'needsIndex':
+      return { error: 'query_needs_index', message: 'Le DataLake n\'a pas l\'index que demande cette requête.', missing: res.missing.map((m) => m.path), hint };
+    case 'scanOnly':
+    case 'noIndex':
+      return compact({
+        error: 'query_needs_scan', message: 'Seule une lecture complète du DataLake répondrait à cette requête.',
+        fields: res.status === 'scanOnly' ? res.fields.map((f) => f.field) : undefined, hint,
+      });
+  }
 }
 
 // ─── Tools ─────────────────────────────────────────────────
@@ -337,59 +465,94 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
   async lake_search(a, ctx) {
     const where = (a.in as 'elements' | 'links' | undefined) ?? 'elements';
     const limit = (a.limit as number | undefined) ?? 10;
-    const { hits, next } = await ctx.lake.api.search(ctx.lake.dossierId, decoded(ctx, String(a.query)), { limit, in: where });
-    const links = hits.filter(isLinkRow);
-    const labels = links.length > 0 ? await labelsOf(ctx, links.flatMap((l) => [l.fromId, l.toId])) : new Map<string, string>();
+    const text = decoded(ctx, String(a.query));
+    const { done, failed } = await onEach(ctx, lakesFor(ctx, a.lake), async (lake) => {
+      const { hits, next } = await lake.reads.search(text, { limit, in: where });
+      const links = hits.filter(isLinkRow);
+      const labels = links.length > 0 ? await labelsOf(ctx, lake, links.flatMap((l) => [l.fromId, l.toId])) : new Map<string, string>();
+      return { rows: hits.map((h) => isLinkRow(h) ? linkRow(ctx, lake, h, labels) : elementRow(ctx, lake, h)), more: next != null };
+    });
+    const results = done.flatMap((d) => d.value.rows);
     return compact({
       query: a.query,
       in: where,
-      shown: hits.length,
-      more: next != null || undefined,
-      results: hits.map((h) => isLinkRow(h) ? linkRow(ctx, h, labels) : elementRow(ctx, h)),
-      hint: hits.length === 0 ? 'aucun résultat : essayez une autre forme du texte, ou lake_query' : undefined,
+      shown: results.length,
+      more: done.some((d) => d.value.more) || undefined,
+      results,
+      failed,
+      hint: results.length === 0 ? 'aucun résultat : essayez une autre forme du texte, ou lake_query' : undefined,
     });
   },
 
   async lake_get(a, ctx) {
-    const get = need(ctx, 'get');
     const text = String(a.id).trim();
     if (/^k\d+$/i.test(text)) {
-      const id = ctx.session.uuid(text);
-      const [row] = id ? await get(ctx.lake.dossierId, [id], { in: 'links' }) : [null];
-      if (!row || !isLinkRow(row)) throw new ToolError('not_found', `Aucun lien « ${a.id} » dans le DataLake.`, { param: 'id' });
-      return linkRow(ctx, row, await labelsOf(ctx, [row.fromId, row.toId]), true);
+      const key = ctx.session.uuid(text);
+      const { lakeId, rowId } = key ? splitKey(key) : { lakeId: '', rowId: '' };
+      const lake = lakeById(ctx, lakeId);
+      const [row] = lake ? await lake.reads.get([rowId], { in: 'links' }) : [null];
+      if (!lake || !row || !isLinkRow(row)) throw new ToolError('not_found', `Aucun lien « ${a.id} » dans les DataLakes.`, { param: 'id' });
+      return linkRow(ctx, lake, row, await labelsOf(ctx, lake, [row.fromId, row.toId]), true);
     }
     const ref = await resolveRow(ctx, text, 'id');
-    const [row] = await get(ctx.lake.dossierId, [ref.id]);
+    const [row] = await ref.lake.reads.get([ref.id]);
     if (!row || isLinkRow(row)) throw new ToolError('not_found', `Aucune ligne « ${a.id} » dans le DataLake.`, { param: 'id' });
-    const out = elementRow(ctx, row, true);
+    const out = elementRow(ctx, ref.lake, row, true);
     // Its most frequent contacts, as the DataLake panel lists them
-    const contacts = ctx.lake.api.contacts;
-    if (typeof contacts === 'function') {
-      const c = await contacts.call(ctx.lake.api, ctx.lake.dossierId, row.id, { limit: 5 });
-      if (c.total > 0) {
-        out.contacts_total = c.total;
-        out.top_contacts = c.contacts.map((x) => compact({ ...rowRef(ctx, x.id, x.label), links: x.count }));
-      }
+    const c = await ref.lake.reads.contacts(row.id, { limit: 5 });
+    if (c.total > 0) {
+      out.contacts_total = c.total;
+      out.top_contacts = c.contacts.map((x) => compact({ ...rowRef(ctx, ref.lake, x.id, x.label), links: x.count }));
     }
     return out;
   },
 
+  async lake_near(a, ctx) {
+    const centre = { lat: a.lat as number, lng: a.lng as number };
+    const km = a.km as number;
+    const limit = (a.limit as number | undefined) ?? 20;
+    // The box around the circle, then the rows within the radius, nearest first
+    const dLat = km / 111.32;
+    const dLng = km / (111.32 * Math.max(0.01, Math.cos(centre.lat * Math.PI / 180)));
+    const bbox = { minLat: centre.lat - dLat, maxLat: centre.lat + dLat, minLng: centre.lng - dLng, maxLng: centre.lng + dLng };
+    const kind = typeof a.kind === 'string' ? a.kind : undefined;
+    const { done, failed } = await onEach(ctx, lakesFor(ctx, a.lake), async (lake) => {
+      const { docs, truncated } = await lake.reads.inArea(bbox, { limit: NEAR_READ, ...(kind && { kind }) });
+      const within = docs
+        .filter((d) => d.geo)
+        .map((d) => ({ d, dist: haversineKm(centre, d.geo!) }))
+        .filter((x) => x.dist <= km);
+      return { lake, within, truncated };
+    });
+    const all = done.flatMap((x) => x.value.within.map((w) => ({ ...w, lake: x.value.lake }))).sort((x, y) => x.dist - y.dist);
+    const truncated = done.some((x) => x.value.truncated);
+    return compact({
+      centre,
+      km,
+      kind,
+      found: truncated ? undefined : all.length,
+      found_at_least: truncated ? all.length : undefined,
+      shown: Math.min(limit, all.length),
+      results: all.slice(0, limit).map((x) => compact({ ...elementRow(ctx, x.lake, x.d), distance_km: Math.round(x.dist * 100) / 100 })),
+      failed,
+      hint: all.length === 0 ? 'aucune ligne localisée dans ce rayon : élargissez km, ou vérifiez kind' : undefined,
+    });
+  },
+
   async lake_contacts(a, ctx) {
-    const contacts = need(ctx, 'contacts');
     const ref = await resolveRow(ctx, String(a.id), 'id');
     const limit = (a.limit as number | undefined) ?? 15;
     const period = periodOf(a);
-    const { contacts: list, total } = await contacts(ctx.lake.dossierId, ref.id, { limit, ...(period && { period }) });
+    const { contacts: list, total } = await ref.lake.reads.contacts(ref.id, { limit, ...(period && { period }) });
     return compact({
-      of: rowRef(ctx, ref.id, ref.label),
+      of: rowRef(ctx, ref.lake, ref.id, ref.label),
       period: period ? [a.from, a.to].map((x) => x ?? '…').join(' → ') : undefined,
       total,
       shown: list.length,
       contacts: list.map((c) => compact({
-        ...rowRef(ctx, c.id, c.label),
+        ...rowRef(ctx, ref.lake, c.id, c.label),
         kind: c.kind,
-        in_graph: inGraph(ctx, c.id),
+        in_graph: inGraph(ctx, ref.lake, c.id),
         links: c.count,
         first: fmtTime(c.first),
         last: fmtTime(c.last),
@@ -402,30 +565,62 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
   async lake_links(a, ctx) {
     const ra = await resolveRow(ctx, String(a.a), 'a');
     const rb = await resolveRow(ctx, String(a.b), 'b');
+    if (ra.lake.id !== rb.lake.id) {
+      throw new ToolError('different_lakes', `« ${a.a} » et « ${a.b} » sont dans deux DataLakes différents : aucun lien ne les relie.`, {
+        a: ra.lake.name, b: rb.lake.name,
+      });
+    }
+    const lake = ra.lake;
     const limit = (a.limit as number | undefined) ?? 20;
     const period = periodOf(a);
-    const { links, truncated } = await ctx.lake.api.linksBetween(ctx.lake.dossierId, ra.id, rb.id, {
+    const { links, truncated } = await lake.reads.linksBetween(ra.id, rb.id, {
       limit, ...(period && { period }), ...(a.type ? { types: [String(a.type)] } : {}),
     });
     const labels = new Map([[ra.id, ra.label], [rb.id, rb.label]]);
     return compact({
-      a: rowRef(ctx, ra.id, ra.label),
-      b: rowRef(ctx, rb.id, rb.label),
+      a: rowRef(ctx, lake, ra.id, ra.label),
+      b: rowRef(ctx, lake, rb.id, rb.label),
       shown: links.length,
       more: truncated || undefined,
       links: links.map((l) => {
-        const { from: _f, to: _t, ...rest } = linkRow(ctx, l, labels);
+        const { from: _f, to: _t, ...rest } = linkRow(ctx, lake, l, labels);
         return compact({ ...rest, direction: l.fromId === ra.id ? 'a→b' : 'b→a' });
       }),
     });
   },
 
+  async lake_query(a, ctx) {
+    const limit = (a.limit as number | undefined) ?? 20;
+    const text = decoded(ctx, String(a.query));
+    const { done, failed } = await onEach(ctx, lakesFor(ctx, a.lake), async (lake) => {
+      const res = await lake.reads.query(text, { limit });
+      if (res.status !== 'done') return { lake, refusal: queryRefusal(res) };
+      if (res.kind === 'elements') {
+        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: res.rows.map((r) => elementRow(ctx, lake, r)) }) };
+      }
+      const labels = await labelsOf(ctx, lake, res.rows.flatMap((l) => [l.fromId, l.toId]));
+      return {
+        lake,
+        answer: compact({
+          lake: lakeTag(ctx, lake), kind: 'links', total: res.total, shown: res.rows.length, latest_only: res.partial || undefined,
+          rows: res.rows.map((r) => linkRow(ctx, lake, r, labels)),
+        }),
+      };
+    });
+    const answers = done.flatMap((d) => d.value.answer ? [d.value.answer] : []);
+    const refusals = done.flatMap((d) => d.value.refusal ? [{ ...d.value.refusal, lake: lakeTag(ctx, d.value.lake) }] : []);
+    // None answered: the refusal, as one DataLake gives it
+    if (answers.length === 0) return compact({ ...refusals[0]!, others: refusals.length > 1 ? refusals.slice(1) : undefined, failed });
+    if (answers.length === 1 && refusals.length === 0) return compact({ ...answers[0]!, failed });
+    return compact({ results: answers, not_answered: refusals, failed });
+  },
+
   async lake_activity(a, ctx) {
     const ref = await resolveRow(ctx, String(a.id), 'id');
     const buckets = (a.buckets as number | undefined) ?? 12;
-    const of = rowRef(ctx, ref.id, ref.label);
+    const of = rowRef(ctx, ref.lake, ref.id, ref.label);
     // Its first and last dated links: ZN's span without a period
-    const whole = await ctx.lake.api.histogram(ctx.lake.dossierId, ref.id, 1, undefined);
+    const whole = await ref.lake.reads.histogram(ref.id, 1, undefined);
     if (!whole) return { of, dated_links: 0 };
     const [first, last] = whole.span;
     const asked = periodOf(a);
@@ -433,8 +628,7 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     const window: LakePeriod | undefined = asked
       ? [asked[0] === -FAR ? first : asked[0], asked[1] === FAR ? last : asked[1]]
       : undefined;
-    const res = window && window[0] > window[1] ? null
-      : await ctx.lake.api.histogram(ctx.lake.dossierId, ref.id, buckets, window);
+    const res = window && window[0] > window[1] ? null : await ref.lake.reads.histogram(ref.id, buckets, window);
     const base = {
       of,
       first: fmtTime(first),
@@ -453,45 +647,5 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       peak: total > 0 ? { from: fmtTime(peak.from), to: fmtTime(peak.to), count: peak.count } : undefined,
       slices: slices.filter((s) => s.count > 0).map((s) => ({ from: fmtTime(s.from), to: fmtTime(s.to), count: s.count })),
     });
-  },
-
-  async lake_query(a, ctx) {
-    const query = need(ctx, 'query');
-    const limit = (a.limit as number | undefined) ?? 20;
-    const res = await query(ctx.lake.dossierId, decoded(ctx, String(a.query)), { limit });
-    switch (res.status) {
-      case 'done':
-        if (res.kind === 'elements') {
-          return compact({ kind: 'elements', total: res.total, shown: res.rows.length, rows: res.rows.map((r) => elementRow(ctx, r)) });
-        } else {
-          const labels = await labelsOf(ctx, res.rows.flatMap((l) => [l.fromId, l.toId]));
-          return compact({
-            kind: 'links', total: res.total, shown: res.rows.length, latest_only: res.partial || undefined,
-            rows: res.rows.map((r) => linkRow(ctx, r, labels)),
-          });
-        }
-      // Not answered: own codes, so a refused query is not taken for an invalid call
-      case 'invalid':
-        return compact({ error: 'query_invalid', message: `Requête illisible : ${res.message}`, position: res.position, hint: 'corrigez la syntaxe ZNQuery' });
-      case 'refused':
-        return compact({
-          error: 'query_refused', message: 'Conditions sans objet sur le DataLake, ou trop larges.',
-          refused: res.refused, reached: res.reached, links_over: res.linksOver,
-          hint: 'retirez ces conditions, ou restreignez la requête (une période, un élément)',
-        });
-      case 'needsIndex':
-        return {
-          error: 'query_needs_index', message: 'Le DataLake n\'a pas l\'index que demande cette requête.',
-          missing: res.missing.map((m) => m.path),
-          hint: 'essayez lake_search, ou dites à l\'analyste de lancer la requête depuis le panneau Requête',
-        };
-      case 'scanOnly':
-      case 'noIndex':
-        return compact({
-          error: 'query_needs_scan', message: 'Seule une lecture complète du DataLake répondrait à cette requête.',
-          fields: res.status === 'scanOnly' ? res.fields.map((f) => f.field) : undefined,
-          hint: 'essayez lake_search, ou dites à l\'analyste de lancer la requête depuis le panneau Requête',
-        });
-    }
   },
 };

@@ -15,7 +15,7 @@ import { levenshteinSimilarity } from '../../utils/levenshtein.ts';
 // ─── Definitions ───────────────────────────────────────────
 
 type JsonProperty = {
-  type: 'string' | 'integer' | 'array' | 'boolean';
+  type: 'string' | 'integer' | 'number' | 'array' | 'boolean';
   enum?: string[];
   minimum?: number;
   maximum?: number;
@@ -168,7 +168,7 @@ const PROP_MAX = 200;
 /** Properties shown by get before listing the rest by name */
 const MAX_PROPS = 25;
 
-function haversineKm(a: LatLng, b: LatLng): number {
+export function haversineKm(a: LatLng, b: LatLng): number {
   const r = Math.PI / 180;
   const dLat = (b.lat - a.lat) * r;
   const dLng = (b.lng - a.lng) * r;
@@ -254,6 +254,12 @@ export function validateAgainst(schema: JsonSchema, raw: unknown, ignored: strin
     } else if (spec.type === 'integer') {
       const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
       if (typeof n !== 'number' || !Number.isInteger(n)) throw new ToolError('invalid_arguments', `« ${key} » doit être un entier.`);
+      if (spec.minimum !== undefined && n < spec.minimum) throw new ToolError('invalid_arguments', `« ${key} » vaut au moins ${spec.minimum}.`);
+      if (spec.maximum !== undefined && n > spec.maximum) throw new ToolError('invalid_arguments', `« ${key} » vaut au plus ${spec.maximum}.`);
+      args[key] = n;
+    } else if (spec.type === 'number') {
+      const n = typeof v === 'string' && v.trim() !== '' ? Number(v.replace(',', '.')) : v;
+      if (typeof n !== 'number' || !Number.isFinite(n)) throw new ToolError('invalid_arguments', `« ${key} » doit être un nombre.`);
       if (spec.minimum !== undefined && n < spec.minimum) throw new ToolError('invalid_arguments', `« ${key} » vaut au moins ${spec.minimum}.`);
       if (spec.maximum !== undefined && n > spec.maximum) throw new ToolError('invalid_arguments', `« ${key} » vaut au plus ${spec.maximum}.`);
       args[key] = n;

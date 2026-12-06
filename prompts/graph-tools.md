@@ -8,7 +8,7 @@ Identifiants : `e12` élément, `v3` événement, `s2` ensemble. Un paramètre q
 
 ## datalake
 
-Identifiants du DataLake : `d4` élément, `k9` lien. Un élément du graphe copié du DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié du DataLake (`e12`) ou un libellé.
+Identifiants des DataLakes : `d4` élément, `k9` lien. Le dossier peut avoir son DataLake et des référentiels (DataLakes partagés entre dossiers), nommés dans les repères ; avec plusieurs, chaque ligne porte le nom du sien (lake). Un élément du graphe copié d'un DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié d'un DataLake (`e12`) ou un libellé.
 
 ## find
 
@@ -83,13 +83,18 @@ Exemples : {"set": "s1", "by": "property:ville"} · {"set": "s1", "by": "shared"
 
 ## lake_search
 
-Cherche dans le DataLake, les lignes nombreuses que le graphe ne contient pas : éléments (par défaut) ou liens (in: "links"), par texte (nom, numéro, identifiant), les plus pertinents d'abord. Un élément déjà copié dans le graphe porte in_graph. À utiliser quand find ne trouve pas un nom ou un numéro.
+Cherche dans les DataLakes, les lignes nombreuses que le graphe ne contient pas : éléments (par défaut) ou liens (in: "links"), par texte (nom, numéro, identifiant), les plus pertinents d'abord. lake restreint à un DataLake, par son nom. Un élément déjà copié dans le graphe porte in_graph. À utiliser quand find ne trouve pas un nom ou un numéro.
 Exemple : {"query": "06 12 34 56 78", "limit": 5}
 
 ## lake_get
 
 Fiche d'une ligne du DataLake : élément (libellé, catégorie, date, position, source, notes, propriétés, correspondants les plus fréquents et leur nombre total) ou lien (`k9` : ses deux bouts, date, type, propriétés).
 Exemple : {"id": "d4"}
+
+## lake_near
+
+Lignes localisées des DataLakes à moins de km kilomètres d'un point, les plus proches d'abord, avec leur distance. kind restreint à une catégorie (celle des lignes, ex. « Antenne Relais ») ; lake à un DataLake. Le point vient d'un résultat d'outil (geo d'une ligne ou position d'un élément), ou des coordonnées d'un lieu public (voir les consignes).
+Exemple : {"lat": 46.62, "lng": -0.27, "km": 10, "kind": "Antenne Relais", "limit": 30}
 
 ## lake_contacts
 
@@ -108,7 +113,7 @@ Exemple : {"id": "d4", "buckets": 12}
 
 ## lake_query
 
-Requête ZNQuery sur le DataLake, comme le panneau Requête : éléments par défaut, liens avec type = "link". Seuls les index existants servent : une requête qui en demande un autre est refusée, avec la raison. Renvoie le total et une page de lignes.
+Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Seuls les index existants servent : une requête qui en demande un autre est refusée, avec la raison. Renvoie le total et une page de lignes. Pour une distance à un point, utilisez lake_near.
 Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
 
 ## where

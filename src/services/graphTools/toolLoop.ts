@@ -30,7 +30,8 @@ export const CATEGORY_TOOLS: Record<Category, AnyToolName[]> = {
   temporel: ['timeline', 'links', 'select', 'stats'],
   comptage: ['select', 'filter', 'stats'],
   // Only when the dossier has a DataLake ready (LoopInput.lake)
-  datalake: ['lake_search', 'lake_get', 'lake_contacts', 'lake_links', 'lake_activity', 'lake_query'],
+  // lake_search is always exposed with a DataLake (CORE_LAKE_TOOLS)
+  datalake: ['lake_get', 'lake_near', 'lake_contacts', 'lake_links', 'lake_query', 'lake_activity'],
   synthese: [],
   hors_perimetre: [],
 };

@@ -136,7 +136,7 @@
   "sanitization_redact": "Ezabatu (izenak [EZABATUA] tokenez ordezkatuta)",
   "sanitization_hint": "Izenak eta informazio pertsonala seudonimoekin ordezkatzen ditu bidali aurretik. LLMak datu anonimizatuekin lan egiten du; erantzunak lokalean desanonimizatzen dira.",
   "sanitization_active": "Seudonimizatuta",
-  "preview_datalake_clear": "Tresnek irakurritako DataLake-ko lerroak dauden bezala bidaltzen zaizkio modeloari, seudonimizaziorik gabe.",
+  "preview_datalake_clear": "Tresnek irakurritako DataLake-ko eta erreferentzialetako lerroak dauden bezala bidaltzen zaizkio modeloari, seudonimizaziorik gabe.",
   "sanitization_gliner_hint": "GLiNER lokala desgaituta dago: dokumentu honetarako emailak, telefonoak, IBANak eta grafoan dagoeneko dauden entitateak bakarrik seudonimizatzen dira. Gaitu GLiNER ezarpenetan izen berriak ere estaltzeko.",
   "provider_ollama": "Ollama (lokala)",
   "provider_lmstudio": "LM Studio (lokala)",

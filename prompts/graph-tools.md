@@ -8,7 +8,7 @@ Identifiants : `e12` élément, `v3` événement, `s2` ensemble. Un paramètre q
 
 ## datalake
 
-Identifiants des DataLakes : `d4` élément, `k9` lien. Le dossier peut avoir son DataLake et des référentiels (DataLakes partagés entre dossiers), nommés dans les repères ; avec plusieurs, chaque ligne porte le nom du sien (lake). Un élément du graphe copié d'un DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié d'un DataLake (`e12`) ou un libellé.
+Identifiants des DataLakes : `d4` élément, `k9` lien. Le dossier peut avoir son DataLake et des référentiels (DataLakes partagés entre dossiers), nommés dans les repères ; avec plusieurs, chaque ligne porte le nom du sien (lake). Un élément du graphe copié d'un DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié d'un DataLake (`e12`) ou un libellé. Les lignes d'un même site (même libellé, même position) forment une seule entrée : rows en donne le nombre, other_ids les autres identifiants, common leurs propriétés communes, varies les valeurs distinctes des autres ; nomme le site une fois par son libellé.
 
 ## find
 

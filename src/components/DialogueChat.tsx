@@ -9,6 +9,7 @@ import { isRemoteEndpoint } from '../services/endpointLocality.ts';
 import { ContextPreview } from './ContextPreview.tsx';
 import { askWithTools, toolModePreview, forgetToolConversation, readyLake } from '../services/graphDialogueService.ts';
 import { getHostAPI } from '../hostAPI.ts';
+import { DOSSIER_LAKE_ID, splitKey } from '../services/graphTools/lakeTools.ts';
 import {
   buildGraphContext,
   buildScopedContext,
@@ -24,7 +25,7 @@ import {
   desanitizeText,
   withPseudonymNote,
 } from '../services/sanitizationService.ts';
-import type { ConversationMessage, LLMMessage, GraphContext, SanitizeMap, ResponseLength } from '../types/neurone.ts';
+import { LAKE_LINK_PREFIX, type ConversationMessage, type LLMMessage, type GraphContext, type SanitizeMap, type ResponseLength } from '../types/neurone.ts';
 
 const RESPONSE_LENGTHS: ResponseLength[] = ['short', 'standard', 'detailed'];
 
@@ -123,6 +124,13 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
   }, [elements]);
 
   const handleEntityClick = (elementId: string, _label: string) => {
+    // A DataLake row: shown in its DataLake's views (the dossier's or a referential)
+    if (elementId.startsWith(LAKE_LINK_PREFIX)) {
+      const { lakeId, rowId } = splitKey(elementId.slice(LAKE_LINK_PREFIX.length));
+      void getHostAPI().datalake?.show?.(dossierId, { element: rowId, referential: lakeId === DOSSIER_LAKE_ID ? null : lakeId })
+        .catch((e: unknown) => console.warn('[OneNeurone] datalake.show', e));
+      return;
+    }
     const el = elements.find((e: any) => e.id === elementId);
     if (!el) return;
 
@@ -268,6 +276,7 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
         ...(answer.toolLog.length > 0 && { toolLog: answer.toolLog }),
         ...(answer.unverifiedRefs.length > 0 && { unverifiedRefs: answer.unverifiedRefs }),
         ...(answer.showIds.length > 0 && { showIds: answer.showIds }),
+        ...(answer.lakeLinks.length > 0 && { lakeLinks: answer.lakeLinks }),
         toolInfo: answer.info,
       });
     } catch (error) {

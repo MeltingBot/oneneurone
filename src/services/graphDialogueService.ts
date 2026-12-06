@@ -4,7 +4,7 @@
 // and the privacy settings. Used when the graph context does not fit the
 // model window: the model then reads the dossier through the tools.
 
-import type { SynapseConfig, LLMMessage, ToolLogEntry, SanitizeMap } from '../types/neurone.ts';
+import type { SynapseConfig, LLMMessage, ToolLogEntry, SanitizeMap, LakeLink } from '../types/neurone.ts';
 import { useNeuroneStore } from '../stores/neuroneStore.ts';
 import { sendMessageNonStreaming, sendToolTurn, supportsToolCalling, withTaskBudget } from './synapseService.ts';
 import { ProviderError } from './providerError.ts';
@@ -18,7 +18,7 @@ import type { LabelCodec } from './graphTools/session.ts';
 import { parseToolDescriptions } from './graphTools/tools.ts';
 import { dossierCard, mostLinkedByType } from './graphTools/card.ts';
 import { runToolLoop, newConversationState, makeJsonSend, parseSections, renderState } from './graphTools/toolLoop.ts';
-import { DOSSIER_LAKE_ID, LAKE_CONTRACT, LAKE_REFERENTIALS_CONTRACT } from './graphTools/lakeTools.ts';
+import { DOSSIER_LAKE_ID, LAKE_CONTRACT, LAKE_REFERENTIALS_CONTRACT, splitKey } from './graphTools/lakeTools.ts';
 import type { LakeAccess, LakeAPI, LakeSource } from './graphTools/lakeTools.ts';
 import { getHostAPI } from '../hostAPI.ts';
 import type { ConversationState, LoopResult, Step, LoopDeps } from './graphTools/toolLoop.ts';
@@ -184,6 +184,8 @@ export interface ToolAnswer {
   toolLog: ToolLogEntry[];
   unverifiedRefs: string[];
   showIds: string[];
+  /** DataLake rows the answer cites, by label: links to them in the DataLake's views */
+  lakeLinks: LakeLink[];
   info: { route: string; transport: 'native' | 'json'; nudged?: boolean };
 }
 
@@ -203,6 +205,19 @@ export function formatToolAnswer(
   lakeLabelOf: (rowId: string) => string | undefined = () => undefined,
 ): string {
   let text = result.answer;
+  const labelFor = (c: LoopResult['cited'][number]) => c.kind === 'e' ? labelOf(c.uuid) : c.kind === 'd' ? lakeLabelOf(c.uuid) : undefined;
+  const byRef = new Map(result.cited.map((c) => [c.ref, c]));
+  // Several ids in one parenthesis ("(d3 à d5)", "(e2, d4)"): their labels once, or nothing when the
+  // text just before already names them (the rows of one site share a label)
+  text = text.replace(/\s*[(\[]\s*`?\b[ed]\d{1,5}\b`?(?:\s*(?:,|;|à|-|–|et|\/)\s*`?\b[ed]\d{1,5}\b`?)+\s*[)\]]/g, (group: string, offset: number, whole: string) => {
+    const refs = [...group.matchAll(/\b[ed]\d{1,5}\b/g)].map((m) => byRef.get(m[0]));
+    if (refs.some((c) => !c)) return group;
+    const labels = [...new Set(refs.map((c) => labelFor(c!)).filter((l): l is string => !!l))];
+    if (labels.length === 0) return group;
+    const before = whole.slice(0, offset).replace(/[*\s]+$/, '');
+    if (labels.every((l) => before.endsWith(l))) return '';
+    return ` (${labels.join(', ')})`;
+  });
   for (const c of result.cited) {
     if (c.kind === 'e' || c.kind === 'd') {
       const label = c.kind === 'e' ? labelOf(c.uuid) : lakeLabelOf(c.uuid);
@@ -333,6 +348,12 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
     })),
     unverifiedRefs: result.unknownRefs,
     showIds: result.show,
+    lakeLinks: result.cited.flatMap((c) => {
+      if (c.kind !== 'd') return [];
+      const label = session.lakeLabel(c.uuid);
+      const { lakeId, rowId } = splitKey(c.uuid);
+      return label ? [{ label, lake: lakeId, row: rowId }] : [];
+    }),
     info: {
       route: result.route ? [result.route.primary, result.route.secondary].filter(Boolean).join(' + ') : '',
       transport,

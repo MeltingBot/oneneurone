@@ -443,6 +443,8 @@
   "privacy_declared_local": "Endpoint dichiarato locale: i dati vanno al server indicato, senza anteprima né pseudonimizzazione.",
   "tools_log": "Registro strumenti ({{count}} chiamate)",
   "tools_show": "Mostra sulla tela ({{count}})",
+  "tools_lake_select": "Seleziona nel DataLake ({{count}})",
+  "tools_lake_query": "Apri la query nel DataLake ({{count}})",
   "tools_unverified": "Riferimenti assenti dai risultati degli strumenti, non verificati: {{refs}}",
   "tools_failure_truncated": "La risposta è stata troncata per mancanza di spazio. Formulate una domanda più precisa.",
   "tools_failure_too_many_calls": "Nessuna risposta dopo il numero massimo di chiamate agli strumenti. Formulate una domanda più precisa.",

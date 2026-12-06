@@ -1,13 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from '../hooks/useTranslation.ts';
 import { Copy, Check } from 'lucide-react';
-import { LAKE_LINK_PREFIX, type ConversationMessage } from '../types/neurone.ts';
+import { LAKE_LINK_PREFIX, LAKE_SELECT_LIMIT, type ConversationMessage, type LakeSelection } from '../types/neurone.ts';
 
 interface DialogueMessageProps {
   message: ConversationMessage;
   onEntityClick?: (elementId: string, label: string) => void;
   /** Select on the canvas the elements a tool-mode answer proposes */
   onShowElements?: (elementIds: string[]) => void;
+  /** Select in its DataLake the rows an answer offers (contract 10) */
+  onSelectLake?: (selection: LakeSelection) => void;
   /** Show the tool log under tool-mode answers (setting) */
   showToolLog?: boolean;
   /** Map of lowercase entity label → element ID for auto-linking */
@@ -287,7 +289,7 @@ function renderMarkdown(
 
 // ─── Component ──────────────────────────────────────────────
 
-export function DialogueMessage({ message, onEntityClick, onShowElements, showToolLog, entityMap, entityLinksEnabled }: DialogueMessageProps) {
+export function DialogueMessage({ message, onEntityClick, onShowElements, onSelectLake, showToolLog, entityMap, entityLinksEnabled }: DialogueMessageProps) {
   const { t } = useTranslation('neurone');
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
@@ -348,6 +350,22 @@ export function DialogueMessage({ message, onEntityClick, onShowElements, showTo
             {t('tools_show', { count: message.showIds.length })}
           </button>
         )}
+
+        {!isUser && onSelectLake && message.lakeSelections?.map((sel) => {
+          // Past what a selection holds, ZN opens the query in its query panel instead
+          const count = sel.query ? sel.total ?? 0 : sel.ids.length;
+          const opens = sel.query !== undefined && count + sel.ids.length > LAKE_SELECT_LIMIT;
+          const where = sel.name ? ` — ${sel.name}` : '';
+          return (
+            <button
+              key={sel.lake}
+              onClick={() => onSelectLake(sel)}
+              className="mt-1.5 mr-3 text-xs text-text-secondary hover:text-text-primary underline"
+            >
+              {(opens ? t('tools_lake_query', { count }) : t('tools_lake_select', { count })) + where}
+            </button>
+          );
+        })}
 
         {!isUser && showToolLog && message.toolInfo && (
           <details className="mt-1.5">

@@ -395,6 +395,8 @@
   "privacy_declared_local": "Ponto de acesso declarado local: os dados vão para o servidor indicado, sem pré-visualização nem pseudonimização.",
   "tools_log": "Registo de ferramentas ({{count}} chamadas)",
   "tools_show": "Mostrar na tela ({{count}})",
+  "tools_lake_select": "Selecionar no DataLake ({{count}})",
+  "tools_lake_query": "Abrir a consulta no DataLake ({{count}})",
   "tools_unverified": "Referências ausentes dos resultados das ferramentas, não verificadas: {{refs}}",
   "tools_failure_truncated": "A resposta foi cortada por falta de espaço. Faça uma pergunta mais precisa.",
   "tools_failure_too_many_calls": "Sem resposta após o número máximo de chamadas a ferramentas. Faça uma pergunta mais precisa.",

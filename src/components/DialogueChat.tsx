@@ -25,7 +25,7 @@ import {
   desanitizeText,
   withPseudonymNote,
 } from '../services/sanitizationService.ts';
-import { LAKE_LINK_PREFIX, type ConversationMessage, type LLMMessage, type GraphContext, type SanitizeMap, type ResponseLength } from '../types/neurone.ts';
+import { LAKE_LINK_PREFIX, type ConversationMessage, type LakeSelection, type LLMMessage, type GraphContext, type SanitizeMap, type ResponseLength } from '../types/neurone.ts';
 
 const RESPONSE_LENGTHS: ResponseLength[] = ['short', 'standard', 'detailed'];
 
@@ -277,6 +277,7 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
         ...(answer.unverifiedRefs.length > 0 && { unverifiedRefs: answer.unverifiedRefs }),
         ...(answer.showIds.length > 0 && { showIds: answer.showIds }),
         ...(answer.lakeLinks.length > 0 && { lakeLinks: answer.lakeLinks }),
+        ...(answer.lakeSelections.length > 0 && { lakeSelections: answer.lakeSelections }),
         toolInfo: answer.info,
       });
     } catch (error) {
@@ -288,6 +289,15 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
       setIsStreaming(false);
       clearStreamingContent();
     }
+  };
+
+  /** Select in its DataLake the rows an answer cites and its query's answer (ZN opens the query past 500 rows) */
+  const handleSelectLake = (sel: LakeSelection) => {
+    const select = getHostAPI().datalake?.select;
+    if (!select) return;
+    void select(dossierId, { referential: sel.lake === DOSSIER_LAKE_ID ? null : sel.lake, ids: sel.ids, ...(sel.query && { query: sel.query }) })
+      .then((r) => { if (r.status === 'invalid' || r.status === 'refused') console.warn('[OneNeurone] datalake.select', r); })
+      .catch((e: unknown) => console.warn('[OneNeurone] datalake.select', e));
   };
 
   /** Select on the canvas the elements an answer proposes */
@@ -630,6 +640,7 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
             message={msg}
             onEntityClick={handleEntityClick}
             onShowElements={handleShowElements}
+            onSelectLake={getHostAPI().datalake?.select ? handleSelectLake : undefined}
             showToolLog={toolLogVisible}
             entityMap={entityMap}
             entityLinksEnabled={entityLinksEnabled}

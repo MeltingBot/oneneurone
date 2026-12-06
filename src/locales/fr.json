@@ -458,6 +458,8 @@
   "privacy_declared_local": "Point d'accès déclaré local : les données vont au serveur indiqué, sans aperçu ni pseudonymisation.",
   "tools_log": "Journal des outils ({{count}} appels)",
   "tools_show": "Afficher sur le canevas ({{count}})",
+  "tools_lake_select": "Sélectionner dans le DataLake ({{count}})",
+  "tools_lake_query": "Ouvrir la requête dans le DataLake ({{count}})",
   "tools_unverified": "Références absentes des résultats des outils, non vérifiées : {{refs}}",
   "tools_failure_truncated": "La réponse a été coupée faute de place. Reformulez la question de façon plus précise.",
   "tools_failure_too_many_calls": "Pas de réponse après le nombre maximal d'appels d'outils. Reformulez la question de façon plus précise.",

@@ -443,6 +443,8 @@
   "privacy_declared_local": "Punt d'accés declarat local: les dades van al servidor indicat, sense previsualització ni pseudonimització.",
   "tools_log": "Registre d'eines ({{count}} crides)",
   "tools_show": "Mostrar al llenç ({{count}})",
+  "tools_lake_select": "Seleccionar al DataLake ({{count}})",
+  "tools_lake_query": "Obrir la consulta al DataLake ({{count}})",
   "tools_unverified": "Referències absents dels resultats de les eines, no verificades: {{refs}}",
   "tools_failure_truncated": "La resposta s'ha tallat per manca d'espai. Formuleu una pregunta més precisa.",
   "tools_failure_too_many_calls": "Cap resposta després del nombre màxim de crides a eines. Formuleu una pregunta més precisa.",

@@ -443,6 +443,8 @@
   "privacy_declared_local": "Endpunkt als lokal deklariert: Daten gehen an den angegebenen Server, ohne Vorschau und ohne Pseudonymisierung.",
   "tools_log": "Werkzeugprotokoll ({{count}} Aufrufe)",
   "tools_show": "Auf der Arbeitsfläche anzeigen ({{count}})",
+  "tools_lake_select": "Im DataLake auswählen ({{count}})",
+  "tools_lake_query": "Abfrage im DataLake öffnen ({{count}})",
   "tools_unverified": "Verweise, die in den Werkzeugergebnissen fehlen, nicht geprüft: {{refs}}",
   "tools_failure_truncated": "Die Antwort wurde aus Platzmangel abgeschnitten. Stellen Sie eine genauere Frage.",
   "tools_failure_too_many_calls": "Keine Antwort nach der maximalen Anzahl von Werkzeugaufrufen. Stellen Sie eine genauere Frage.",

@@ -106,6 +106,10 @@ export interface LakeAPI {
   linksAmong?(dossierId: string, ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
   scope?(dossierId: string, o: { limit: number }): Promise<LakeScope | null>;
   onScopeChange?(dossierId: string, cb: () => void): () => void;
+  /** Contract 10: rows selected in a DataLake on the analyst's click; past 500, the query opened in ZN's query panel */
+  select?(dossierId: string, target: { referential?: string | null; ids?: string[]; query?: string }): Promise<
+    | { status: 'picked'; count: number } | { status: 'query'; total: number | null }
+    | { status: 'invalid'; message: string } | { status: 'refused' }>;
 }
 
 /** Contract of `api.datalake` the tools need on the dossier's own DataLake (get, contacts, query) */
@@ -711,6 +715,7 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       if (res.kind === 'elements') {
         // total: the rows matching; rows: those of the page read, one entry per site
         const { entries } = siteEntries(ctx, res.rows.map((row) => ({ lake, row })));
+        ctx.session.noteLakeQuery(lake.id, text, res.total);
         return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, read: res.rows.length, shown: entries.length, rows: entries }) };
       }
       const labels = await labelsOf(ctx, lake, res.rows.flatMap((l) => [l.fromId, l.toId]));

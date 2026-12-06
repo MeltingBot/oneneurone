@@ -443,6 +443,8 @@
   "privacy_declared_local": "Eindpunt als lokaal opgegeven: gegevens gaan naar de opgegeven server, zonder voorbeeld of pseudonimisering.",
   "tools_log": "Logboek hulpmiddelen ({{count}} aanroepen)",
   "tools_show": "Tonen op het canvas ({{count}})",
+  "tools_lake_select": "Selecteren in de DataLake ({{count}})",
+  "tools_lake_query": "Query openen in de DataLake ({{count}})",
   "tools_unverified": "Verwijzingen die ontbreken in de resultaten van de hulpmiddelen, niet gecontroleerd: {{refs}}",
   "tools_failure_truncated": "Het antwoord is afgekapt wegens plaatsgebrek. Stel een preciezere vraag.",
   "tools_failure_too_many_calls": "Geen antwoord na het maximale aantal aanroepen van hulpmiddelen. Stel een preciezere vraag.",

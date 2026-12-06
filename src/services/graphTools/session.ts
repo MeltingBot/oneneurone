@@ -40,6 +40,8 @@ export class ToolSession {
   private readonly counters: Record<RefKind | 's', number> = { e: 0, l: 0, v: 0, d: 0, k: 0, s: 0 };
   /** Labels of the DataLake rows handed out (the graph index does not hold them) */
   private readonly lakeLabels = new Map<string, string>();
+  /** Last ZNQuery on elements each DataLake answered in the current answer (by DataLake id) */
+  private readonly lakeQueries = new Map<string, { text: string; total: number }>();
   private readonly sets = new Map<string, NamedSet>();
   private clock = 0;
 
@@ -92,6 +94,18 @@ export class ToolSession {
   lakeShort(rowId: string, label: string): string {
     if (label) this.lakeLabels.set(rowId, label);
     return this.short('d', rowId);
+  }
+
+  /** A ZNQuery on elements a DataLake answered: offered to the analyst as a selection in that DataLake */
+  noteLakeQuery(lakeId: string, text: string, total: number): void {
+    this.lakeQueries.set(lakeId, { text, total });
+  }
+
+  /** The queries noted since the last call, by DataLake id; forgotten afterwards (one answer's) */
+  takeLakeQueries(): Map<string, { text: string; total: number }> {
+    const out = new Map(this.lakeQueries);
+    this.lakeQueries.clear();
+    return out;
   }
 
   /** Label of a DataLake element row handed out, as read (not pseudonymized: the DataLake goes as is) */

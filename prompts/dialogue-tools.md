@@ -57,7 +57,7 @@ Classe la question de l'analyste dans une catégorie principale et, si elle en m
 - ensemble : un groupe d'éléments défini par des critères, ou ce qui relie deux groupes
 - temporel : ce qui se passe sur une période
 - comptage : combien d'éléments répondent à un critère
-{{DATALAKE}}- synthese : une vue d'ensemble de tout le dossier
+{{DATALAKE}}- synthese : une vue d'ensemble de tout le dossier, sans rien de précis (ni nom, ni lieu, ni critère)
 - hors_perimetre : sans aucun rapport avec le dossier (météo, recette…). Une question sur le dossier, le graphe ou l'affaire n'est jamais hors_perimetre.
 
 Exemples : « Explique-moi le graphe » → synthese. « C'est quoi le dossier ? » → synthese. « Qui est Jean Martin ? » → entite. « Quel lien entre la SCI et Dupont ? » → liaison. « Combien d'adhérents à Niort ? » → comptage.
@@ -66,7 +66,7 @@ Réponds uniquement en JSON : {"primary": "<catégorie>", "secondary": "<catégo
 
 ## route_datalake
 
-- datalake : les lignes des DataLakes et référentiels du dossier (communications, contacts, relevés, antennes), qui contacte qui, quand, combien d'échanges, ce qui se trouve autour d'un lieu
+- datalake : les lignes des DataLakes et référentiels du dossier, nommés avec leur taille dans « DataLakes du dossier » (communications, contacts, relevés, antennes, listes de personnes ou d'organismes…) : qui contacte qui, quand, combien d'échanges, ce qui se trouve autour d'un lieu, qui figure dans ces listes, les classements. Une question sur ce qu'ils peuvent contenir est datalake, même si le graphe n'en dit rien : « Qui est le second adjoint de Laval ? » avec un référentiel « Elus » → datalake.
 
 ## use_tools
 

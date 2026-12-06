@@ -147,7 +147,10 @@ export interface LakeSource {
 
 /** The dossier's DataLakes with rows, ready to be read by the tools */
 export interface LakeAccess {
+  /** The one the analyst's view shows first, when known */
   lakes: LakeSource[];
+  /** Id of the DataLake the analyst's view shows (contract 8), when it is among them */
+  shown?: string;
   /** Property of a graph copy holding its row's id (`DataLake`) */
   originProperty: string;
   /** Where a graph copy comes from (contract 7); else read from its properties */

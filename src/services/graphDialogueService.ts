@@ -18,6 +18,9 @@ import type { LabelCodec } from './graphTools/session.ts';
 import { parseToolDescriptions } from './graphTools/tools.ts';
 import { dossierCard, mostLinkedByType } from './graphTools/card.ts';
 import { runToolLoop, newConversationState, makeJsonSend, parseSections, renderState } from './graphTools/toolLoop.ts';
+import { DOSSIER_LAKE_ID, LAKE_CONTRACT, LAKE_REFERENTIALS_CONTRACT } from './graphTools/lakeTools.ts';
+import type { LakeAccess, LakeAPI, LakeSource } from './graphTools/lakeTools.ts';
+import { getHostAPI } from '../hostAPI.ts';
 import type { ConversationState, LoopResult, Step, LoopDeps } from './graphTools/toolLoop.ts';
 
 interface ToolConversation { session: ToolSession | null; state: ConversationState }
@@ -30,6 +33,64 @@ const noNativeTools = new Set<string>();
 
 export function forgetToolConversation(conversationId: string): void {
   conversations.delete(conversationId);
+}
+
+/** Name of the dossier's own DataLake among the sources (the model reads it; the referentials keep theirs) */
+const DOSSIER_LAKE_NAME = 'DataLake du dossier';
+
+/** The reads of the dossier's own DataLake, as those of a referential */
+function dossierReads(api: LakeAPI, dossierId: string): LakeSource['reads'] {
+  return {
+    count: (sel) => api.count(dossierId, sel),
+    linksBetween: (a, b, o) => api.linksBetween(dossierId, a, b, o),
+    histogram: (id, buckets, period) => api.histogram(dossierId, id, buckets, period),
+    inArea: (bbox, o) => api.inArea(dossierId, bbox, o),
+    search: (text, o) => api.search(dossierId, text, o),
+    get: (ids, o) => api.get!(dossierId, ids, o),
+    contacts: (id, o) => api.contacts!(dossierId, id, o),
+    query: (text, o) => api.query!(dossierId, text, o),
+  };
+}
+
+/**
+ * The dossier's DataLakes holding rows: its own (contract 6: get, contacts,
+ * query) and the referentials it is attached to (contract 7); null when none.
+ * Never throws: a DataLake that cannot be read is left out.
+ */
+export async function readyLake(dossierId: string): Promise<LakeAccess | null> {
+  let api: LakeAPI | undefined;
+  try { api = getHostAPI().datalake; } catch { return null; }
+  if (!api || (api.version ?? 0) < LAKE_CONTRACT
+    || typeof api.get !== 'function' || typeof api.contacts !== 'function' || typeof api.query !== 'function') return null;
+  const lakes: LakeSource[] = [];
+  try {
+    if ((await api.available(dossierId)) === 'ready') lakes.push({ id: DOSSIER_LAKE_ID, name: DOSSIER_LAKE_NAME, reads: dossierReads(api, dossierId) });
+  } catch { /* its own DataLake unreadable: the referentials may still be */ }
+  if (api.version >= LAKE_REFERENTIALS_CONTRACT && typeof api.referentials === 'function' && typeof api.referential === 'function') {
+    try {
+      for (const r of await api.referentials(dossierId)) {
+        if (r.elements + r.links > 0) lakes.push({ id: r.id, name: r.name, reads: api.referential(dossierId, r.id) });
+      }
+    } catch { /* idem */ }
+  }
+  if (lakes.length === 0) return null;
+  const copyOrigin = typeof api.copyOrigin === 'function' ? api.copyOrigin.bind(api) : undefined;
+  return { lakes, originProperty: api.originProperty, ...(copyOrigin && { copyOrigin }) };
+}
+
+/** Lines of the dossier card for its DataLakes: name and size (the rows stay out of the graph) */
+async function lakeCardLine(lake: LakeAccess | null): Promise<string> {
+  if (!lake) return '';
+  const lines = await Promise.all(lake.lakes.map(async (l) => {
+    const what = l.id === DOSSIER_LAKE_ID ? l.name : `Référentiel « ${l.name} »`;
+    try {
+      const { elements, links } = await l.reads.count();
+      return `${what} (hors du graphe, lu avec les outils lake_) : ${elements} éléments, ${links} liens`;
+    } catch {
+      return `${what} (hors du graphe, lu avec les outils lake_)`;
+    }
+  }));
+  return lines.join('\n');
 }
 
 /** Temperature of the tool mode: 0 to 0.3 */
@@ -65,7 +126,7 @@ export function toolModeSanitizeMap(dossierId: string, config: SynapseConfig): S
     : null;
 }
 
-function toolModePrompts(instructions: string | undefined, sanitizeMap: SanitizeMap | null, config: SynapseConfig) {
+function toolModePrompts(instructions: string | undefined, sanitizeMap: SanitizeMap | null, config: SynapseConfig, lake: boolean) {
   // Answer format and length chosen by the analyst, as in the current mode
   const browser = config.provider === 'transformersjs';
   const length = useNeuroneStore.getState().responseLength;
@@ -87,7 +148,8 @@ function toolModePrompts(instructions: string | undefined, sanitizeMap: Sanitize
   return {
     sections,
     prompts: {
-      system: withPseudonymNote((sections.system ?? '') + hypothesis + style + extra, sanitizeMap),
+      // With a DataLake: how to read it, and that its rows go as they are
+      system: withPseudonymNote((sections.system ?? '') + (lake && sections.system_datalake ? `\n\n${sections.system_datalake}` : '') + hypothesis + style + extra, sanitizeMap),
       synthesis: withPseudonymNote((sections.synthesis ?? '') + style + extra, sanitizeMap),
       reminder,
       descriptions,
@@ -134,11 +196,16 @@ function escapeRe(s: string): string {
  * the chat already bolds and links known labels, and the model's own bold
  * must not be split.
  */
-export function formatToolAnswer(result: LoopResult, labelOf: (uuid: string) => string | undefined): string {
+export function formatToolAnswer(
+  result: LoopResult,
+  labelOf: (uuid: string) => string | undefined,
+  /** Label of a DataLake row (d ids) */
+  lakeLabelOf: (rowId: string) => string | undefined = () => undefined,
+): string {
   let text = result.answer;
   for (const c of result.cited) {
-    if (c.kind === 'e') {
-      const label = labelOf(c.uuid);
+    if (c.kind === 'e' || c.kind === 'd') {
+      const label = c.kind === 'e' ? labelOf(c.uuid) : lakeLabelOf(c.uuid);
       if (!label) continue;
       const esc = escapeRe(label);
       const ref = c.ref;
@@ -194,7 +261,9 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
   const { dossierId, config, signal } = input;
   const { sanitizeMap, privacy, index, conv, session } = prepareSession(dossierId, input.conversationId, config);
 
-  const { sections, prompts } = toolModePrompts(input.instructions, sanitizeMap, config);
+  const lake = await readyLake(dossierId);
+  const lakeLine = await lakeCardLine(lake);
+  const { sections, prompts } = toolModePrompts(input.instructions, sanitizeMap, config, !!lake);
 
   const cfg = loopConfig(config);
   const endpointKey = `${config.provider}|${config.endpoint}|${config.model}`;
@@ -215,7 +284,8 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
       routeCfg.maxTokens = Math.max(1024, routeCfg.maxTokens ?? 0);
       const user = stateText ? `${stateText}\n\nQuestion : ${question}` : question;
       return sendMessageNonStreaming(routeCfg, [
-        { role: 'system', content: sections.route ?? '' },
+        // The DataLake category only when there is one
+        { role: 'system', content: (sections.route ?? '').replaceAll('{{DATALAKE}}', () => lake && sections.route_datalake ? `${sections.route_datalake}\n` : '') },
         { role: 'user', content: user },
       ], signal, true);
     },
@@ -239,8 +309,9 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
     prompts,
     deps,
     queryEngine: hostQueryEngine(index),
+    lake,
     privacy,
-    dossierCard: () => dossierCard(session),
+    dossierCard: () => [dossierCard(session), lakeLine].filter(Boolean).join('\n'),
     synthesisFooter: () => {
       const groups = mostLinkedByType(session);
       if (groups.length === 0) return '';
@@ -253,7 +324,7 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
   const labelOf = (uuid: string) => index.elements.get(uuid)?.label;
   return {
     result,
-    content: result.kind === 'answer' ? formatToolAnswer(result, labelOf) : '',
+    content: result.kind === 'answer' ? formatToolAnswer(result, labelOf, (id) => session.lakeLabel(id) || undefined) : '',
     toolLog: result.steps.filter((st) => st.kind === 'call').map((st) => ({
       tool: st.tool ?? '',
       args: typeof st.args === 'string' ? st.args : JSON.stringify(st.args ?? {}),

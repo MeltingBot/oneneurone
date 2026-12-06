@@ -136,6 +136,7 @@
   "sanitization_redact": "Espurgare (nomi sostituiti da [ESPURGATO])",
   "sanitization_hint": "Sostituisce nomi e informazioni personali con pseudonimi prima dell'invio. Il LLM lavora su dati anonimizzati; le risposte vengono de-anonimizzate localmente.",
   "sanitization_active": "Pseudonimizzato",
+  "preview_datalake_clear": "Le righe del DataLake e dei referenziali lette dagli strumenti sono inviate al modello così come sono, senza pseudonimizzazione.",
   "sanitization_gliner_hint": "GLiNER locale disattivato: per questo documento vengono pseudonimizzati solo email, telefoni, IBAN ed entita gia presenti nel grafo. Attiva GLiNER nelle impostazioni per coprire anche i nuovi nomi.",
   "provider_ollama": "Ollama (locale)",
   "provider_lmstudio": "LM Studio (locale)",

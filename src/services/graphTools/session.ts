@@ -1,12 +1,14 @@
 // ─── Tool session ───────────────────────────────────────────
 //
 // What lives for one conversation: short ids shown to the model (e14, l3,
-// v7, s2) and the named sets it built. The model never sees a UUID.
+// v7, s2; d4 and k9 for rows of the DataLake) and the named sets it built.
+// The model never sees a UUID.
 
 import type { GraphIndex } from './graphIndex.ts';
 import { normalizeText } from './text.ts';
 
-export type RefKind = 'e' | 'l' | 'v';
+/** e element, l link, v event of the graph; d element row, k link row of the DataLake */
+export type RefKind = 'e' | 'l' | 'v' | 'd' | 'k';
 
 export interface NamedSet {
   id: string;
@@ -35,7 +37,9 @@ export const MAX_SETS = 30;
 export class ToolSession {
   private readonly toShort = new Map<string, string>();
   private readonly toUuid = new Map<string, string>();
-  private readonly counters: Record<RefKind | 's', number> = { e: 0, l: 0, v: 0, s: 0 };
+  private readonly counters: Record<RefKind | 's', number> = { e: 0, l: 0, v: 0, d: 0, k: 0, s: 0 };
+  /** Labels of the DataLake rows handed out (the graph index does not hold them) */
+  private readonly lakeLabels = new Map<string, string>();
   private readonly sets = new Map<string, NamedSet>();
   private clock = 0;
 
@@ -82,6 +86,25 @@ export class ToolSession {
   label(elementId: string): string {
     const e = this.index.elements.get(elementId);
     return e ? this.codec.encode(elementId, e.label) : '';
+  }
+
+  /** Short id of a DataLake element row, its label kept for the conversation state */
+  lakeShort(rowId: string, label: string): string {
+    if (label) this.lakeLabels.set(rowId, label);
+    return this.short('d', rowId);
+  }
+
+  /** Label of a DataLake element row handed out, as read (not pseudonymized: the DataLake goes as is) */
+  lakeLabel(rowId: string): string {
+    return this.lakeLabels.get(rowId) ?? '';
+  }
+
+  /** Label of what a short id names: a graph element (as sent) or a DataLake row; '' otherwise */
+  refLabel(ref: string): string {
+    const uuid = this.uuid(ref);
+    if (!uuid) return '';
+    const kind = ref.trim().toLowerCase()[0];
+    return kind === 'e' ? this.label(uuid) : kind === 'd' ? this.lakeLabel(uuid) : '';
   }
 
   // ─── Sets ────────────────────────────────────────────────

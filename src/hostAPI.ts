@@ -8,6 +8,7 @@
 // Type-only imports from ZN are kept as-is (stripped at build).
 
 import type { i18n as I18nInstance } from 'i18next';
+import type { LakeAPI } from './services/graphTools/lakeTools.ts';
 
 /**
  * Runtime contract — what OneNeurone needs from ZeroNeurone.
@@ -62,7 +63,7 @@ export interface HostAPI {
 
   // ─── Host capabilities (optional — ZN 2.62+) ──────────────
   /** `sourceLinks`: Source fields render `[label](asset:<hash>)` / `[label](https://…)` as links */
-  features?: { sourceLinks?: boolean; sourceSchemes?: boolean; pluginServices?: boolean; filterOutcome?: boolean; queryEngine?: boolean };
+  features?: { sourceLinks?: boolean; sourceSchemes?: boolean; pluginServices?: boolean; filterOutcome?: boolean; queryEngine?: boolean; datalake?: number };
 
   // ─── What the views show (optional — ZN 2.71+) ────────────
   /** Elements kept by the filters panel and the query applied on the canvas */
@@ -75,6 +76,10 @@ export interface HostAPI {
     evaluate(text: string, options?: { within?: Iterable<string> }):
       { elementIds: string[]; linkIds: string[] } | { error: { message: string; position: number; expected?: string } };
   };
+
+  // ─── DataLake of a dossier (optional — ZN with NeuroneDB, `features.datalake`: contract version) ──
+  /** Read by the discussion's DataLake tools (contract 6: get, contacts, query) */
+  datalake?: LakeAPI;
 
   // ─── Path the app is served from (ZN 2.62+), e.g. "/" or "/zeroneurone/" ──
   basePath?: string;

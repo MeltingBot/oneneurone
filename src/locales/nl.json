@@ -136,6 +136,7 @@
   "sanitization_redact": "Verwijderen (namen vervangen door [VERWIJDERD])",
   "sanitization_hint": "Vervangt namen en persoonlijke informatie door pseudoniemen voor verzending. Het LLM werkt met geanonimiseerde gegevens; antwoorden worden lokaal gedeanonimiseerd.",
   "sanitization_active": "Gepseudonimiseerd",
+  "preview_datalake_clear": "Rijen uit de DataLake en de referentiebestanden die de tools lezen, worden ongewijzigd naar het model gestuurd, zonder pseudonimisering.",
   "sanitization_gliner_hint": "Lokale GLiNER is uitgeschakeld: voor dit document worden alleen e-mails, telefoonnummers, IBAN's en entiteiten die al in de grafiek staan gepseudonimiseerd. Schakel GLiNER in de instellingen in om ook nieuwe namen te dekken.",
   "provider_ollama": "Ollama (lokaal)",
   "provider_lmstudio": "LM Studio (lokaal)",

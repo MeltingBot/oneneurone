@@ -136,6 +136,7 @@
   "sanitization_redact": "Expurgar (noms reemplacats per [EXPURGAT])",
   "sanitization_hint": "Reemplaca els noms i informacio personal per pseudonims abans de l'enviament. El LLM treballa amb dades anonimitzades; les respostes es desanonimitzen localment.",
   "sanitization_active": "Pseudonimitzat",
+  "preview_datalake_clear": "Les files del DataLake i dels referencials llegides per les eines s'envien al model tal com són, sense pseudonimització.",
   "sanitization_gliner_hint": "GLiNER local desactivat: nomes es pseudonimitzen els correus, telefons, IBAN i entitats ja presents al graf per a aquest document. Activeu GLiNER als ajustos per cobrir tambe els noms nous.",
   "provider_ollama": "Ollama (local)",
   "provider_lmstudio": "LM Studio (local)",

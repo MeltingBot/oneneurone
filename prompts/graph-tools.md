@@ -1,10 +1,14 @@
 # Outils de lecture du dossier
 
-Une section `## nom` par outil : sa description, envoyée au modèle avec le schéma des paramètres. La section `## where` complète select et filter quand ZeroNeurone peut évaluer une requête. La section `## conventions` est destinée au prompt système de la discussion. Le texte placé avant la première section n'est envoyé nulle part.
+Une section `## nom` par outil : sa description, envoyée au modèle avec le schéma des paramètres. La section `## where` complète select et filter quand ZeroNeurone peut évaluer une requête. La section `## conventions` est destinée au prompt système de la discussion ; `## datalake` la complète quand le dossier a un DataLake. Les outils `lake_…` ne sont proposés qu'avec un DataLake. Le texte placé avant la première section n'est envoyé nulle part.
 
 ## conventions
 
 Identifiants : `e12` élément, `v3` événement, `s2` ensemble. Un paramètre qui attend un élément accepte aussi un libellé exact.
+
+## datalake
+
+Identifiants des DataLakes : `d4` élément, `k9` lien. Le dossier peut avoir son DataLake et des référentiels (DataLakes partagés entre dossiers), nommés dans les repères ; avec plusieurs, chaque ligne porte le nom du sien (lake). Un élément du graphe copié d'un DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié d'un DataLake (`e12`) ou un libellé.
 
 ## find
 
@@ -76,6 +80,41 @@ Exemples : {"set": "s1", "metric": "degree", "limit": 10} · {"set": "s1", "metr
 
 Répartition d'un ensemble par type, tag, year, month ou property:<nom>. by: "shared" cherche ce que les membres ont en commun : pour chaque propriété, les valeurs partagées par plusieurs d'entre eux.
 Exemples : {"set": "s1", "by": "property:ville"} · {"set": "s1", "by": "shared"}
+
+## lake_search
+
+Cherche dans les DataLakes, les lignes nombreuses que le graphe ne contient pas : éléments (par défaut) ou liens (in: "links"), par texte (nom, numéro, identifiant), les plus pertinents d'abord. lake restreint à un DataLake, par son nom. Un élément déjà copié dans le graphe porte in_graph. À utiliser quand find ne trouve pas un nom ou un numéro.
+Exemple : {"query": "06 12 34 56 78", "limit": 5}
+
+## lake_get
+
+Fiche d'une ligne du DataLake : élément (libellé, catégorie, date, position, source, notes, propriétés, correspondants les plus fréquents et leur nombre total) ou lien (`k9` : ses deux bouts, date, type, propriétés).
+Exemple : {"id": "d4"}
+
+## lake_near
+
+Lignes localisées des DataLakes à moins de km kilomètres d'un point, les plus proches d'abord, avec leur distance. kind restreint à une catégorie (celle des lignes, ex. « Antenne Relais ») ; lake à un DataLake. Le point vient d'un résultat d'outil (geo d'une ligne ou position d'un élément), ou des coordonnées d'un lieu public (voir les consignes).
+Exemple : {"lat": 46.62, "lng": -0.27, "km": 10, "kind": "Antenne Relais", "limit": 30}
+
+## lake_contacts
+
+Correspondants d'un élément du DataLake, les plus reliés d'abord : nombre de liens, premier et dernier, sens (out : de l'élément vers le correspondant, in : l'inverse), sur une période si from ou to. Donne le nombre total de correspondants.
+Exemple : {"id": "d4", "from": "2024-03", "to": "2024-06", "limit": 15}
+
+## lake_links
+
+Liens du DataLake entre deux éléments, dans les deux sens, les plus anciens d'abord : date et heure, type, sens (a→b ou b→a). Filtrable par période et par type de lien.
+Exemple : {"a": "d4", "b": "d17", "from": "2024-05", "limit": 20}
+
+## lake_activity
+
+Activité d'un élément du DataLake dans le temps : ses liens datés comptés par tranches égales de la période (toute son activité par défaut), avec le pic. first et last : la date de son premier et de son dernier lien, quelle que soit la période.
+Exemple : {"id": "d4", "buckets": 12}
+
+## lake_query
+
+Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Seuls les index existants servent : une requête qui en demande un autre est refusée, avec la raison. Renvoie le total et une page de lignes. Pour une distance à un point, utilisez lake_near.
+Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
 
 ## where
 

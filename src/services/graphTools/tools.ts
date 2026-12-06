@@ -15,7 +15,7 @@ import { levenshteinSimilarity } from '../../utils/levenshtein.ts';
 // ─── Definitions ───────────────────────────────────────────
 
 type JsonProperty = {
-  type: 'string' | 'integer' | 'array' | 'boolean';
+  type: 'string' | 'integer' | 'number' | 'array' | 'boolean';
   enum?: string[];
   minimum?: number;
   maximum?: number;
@@ -104,14 +104,17 @@ export const TOOL_SCHEMAS: Record<ToolName, JsonSchema> = {
  * language and is appended to select and filter when ZN can evaluate it.
  * `## conventions` (short ids, labels accepted) is for the system prompt.
  */
-export function parseToolDescriptions(markdown: string): Partial<Record<ToolName | 'where' | 'conventions', string>> {
-  const out: Partial<Record<ToolName | 'where' | 'conventions', string>> = {};
+export type ToolDescriptions = Partial<Record<string, string>>;
+
+export function parseToolDescriptions(markdown: string): ToolDescriptions {
+  const out: ToolDescriptions = {};
   const parts = markdown.split(/^##\s+/m).slice(1);
   for (const part of parts) {
     const nl = part.indexOf('\n');
     const name = part.slice(0, nl === -1 ? undefined : nl).trim();
-    if (name === 'where' || name === 'conventions' || (TOOL_NAMES as readonly string[]).includes(name)) {
-      out[name as ToolName | 'where' | 'conventions'] = part.slice(nl + 1).trim();
+    // DataLake tools (lakeTools.ts) are named lake_…; `datalake` adds to the conventions when there is one
+    if (name === 'where' || name === 'conventions' || name === 'datalake' || name.startsWith('lake_') || (TOOL_NAMES as readonly string[]).includes(name)) {
+      out[name] = part.slice(nl + 1).trim();
     }
   }
   return out;
@@ -123,7 +126,7 @@ export function parseToolDescriptions(markdown: string): Partial<Record<ToolName
  */
 export function toolDefinitions(
   names: Iterable<ToolName>,
-  descriptions: Partial<Record<ToolName | 'where', string>>,
+  descriptions: ToolDescriptions,
   options: { where: boolean },
 ): ToolDefinition[] {
   const wanted = new Set(names);
@@ -165,7 +168,7 @@ const PROP_MAX = 200;
 /** Properties shown by get before listing the rest by name */
 const MAX_PROPS = 25;
 
-function haversineKm(a: LatLng, b: LatLng): number {
+export function haversineKm(a: LatLng, b: LatLng): number {
   const r = Math.PI / 180;
   const dLat = (b.lat - a.lat) * r;
   const dLng = (b.lng - a.lng) * r;
@@ -187,7 +190,7 @@ function parseDateValue(v: string): number | null {
   return null;
 }
 
-class ToolError extends Error {
+export class ToolError extends Error {
   readonly code: string;
   readonly extra: Record<string, unknown>;
 
@@ -215,10 +218,14 @@ export function runTool(name: string, args: unknown, ctx: ToolContext): ToolResu
   }
 }
 
-type Args = Record<string, unknown>;
+export type Args = Record<string, unknown>;
 
 function validateArgs(name: ToolName, raw: unknown, ignored: string[]): Args {
-  const schema = TOOL_SCHEMAS[name];
+  return validateAgainst(TOOL_SCHEMAS[name], raw, ignored);
+}
+
+/** Arguments checked against a schema: unknown keys moved to `ignored`, types coerced, or a ToolError */
+export function validateAgainst(schema: JsonSchema, raw: unknown, ignored: string[]): Args {
   if (raw == null) raw = {};
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     throw new ToolError('invalid_arguments', 'Les arguments doivent être un objet JSON.');
@@ -250,6 +257,12 @@ function validateArgs(name: ToolName, raw: unknown, ignored: string[]): Args {
       if (spec.minimum !== undefined && n < spec.minimum) throw new ToolError('invalid_arguments', `« ${key} » vaut au moins ${spec.minimum}.`);
       if (spec.maximum !== undefined && n > spec.maximum) throw new ToolError('invalid_arguments', `« ${key} » vaut au plus ${spec.maximum}.`);
       args[key] = n;
+    } else if (spec.type === 'number') {
+      const n = typeof v === 'string' && v.trim() !== '' ? Number(v.replace(',', '.')) : v;
+      if (typeof n !== 'number' || !Number.isFinite(n)) throw new ToolError('invalid_arguments', `« ${key} » doit être un nombre.`);
+      if (spec.minimum !== undefined && n < spec.minimum) throw new ToolError('invalid_arguments', `« ${key} » vaut au moins ${spec.minimum}.`);
+      if (spec.maximum !== undefined && n > spec.maximum) throw new ToolError('invalid_arguments', `« ${key} » vaut au plus ${spec.maximum}.`);
+      args[key] = n;
     } else if (spec.type === 'boolean') {
       const b = v === 'true' ? true : v === 'false' ? false : v;
       if (typeof b !== 'boolean') throw new ToolError('invalid_arguments', `« ${key} » vaut true ou false.`);
@@ -274,7 +287,7 @@ function validateArgs(name: ToolName, raw: unknown, ignored: string[]): Args {
 
 // ─── Shared helpers ────────────────────────────────────────
 
-function fmtDate(t: number | null): string | undefined {
+export function fmtDate(t: number | null): string | undefined {
   if (t == null) return undefined;
   const d = new Date(t);
   const p = (n: number) => String(n).padStart(2, '0');
@@ -282,7 +295,7 @@ function fmtDate(t: number | null): string | undefined {
 }
 
 /** Start (from) or end (to) of a period written YYYY, YYYY-MM or YYYY-MM-DD, local time */
-function parseBound(text: string | undefined, end: boolean, key: string): number | null {
+export function parseBound(text: string | undefined, end: boolean, key: string): number | null {
   if (!text) return null;
   const m = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(text.trim());
   if (!m) throw new ToolError('invalid_arguments', `« ${key} » : date attendue sous la forme AAAA, AAAA-MM ou AAAA-MM-JJ.`, { example: '2025-03' });
@@ -300,7 +313,7 @@ function elementShort(ctx: ToolContext, e: IndexedElement): Record<string, unkno
 }
 
 /** Drop undefined, empty strings, empty arrays and empty objects */
-function compact<T extends Record<string, unknown>>(o: T): T {
+export function compact<T extends Record<string, unknown>>(o: T): T {
   for (const k of Object.keys(o)) {
     const v = o[k];
     if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0) ||

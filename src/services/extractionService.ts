@@ -1163,22 +1163,15 @@ export function sourcePartsFor(source: ExtractionSource | null, names: string[])
   return sourceTextsFor(source, names).map((t) => sourcePart(t.reference || t.elementLabel, t.sourceKey, links));
 }
 
-/**
- * Documents of the source whose text mentions every name; all of them when
- * none does. DataLake rows (one text each): those mentioning one of the
- * names at least, never all the rows.
- */
+/** Documents of the source whose text mentions every name; all of them when none does. */
 export function sourceTextsFor(source: ExtractionSource | null, names: string[]): ExtractionSource['texts'] {
   const texts = source?.texts ?? [];
   const wanted = names.map((n) => normalizeLabel(n).replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const contentOf = (t: ExtractionSource['texts'][number]) => normalizeLabel(t.content).replace(/\s+/g, ' ');
   const matching = texts.filter((t) => {
-    const content = contentOf(t);
+    const content = normalizeLabel(t.content).replace(/\s+/g, ' ');
     return wanted.every((n) => content.includes(n));
   });
-  if (matching.length > 0) return matching;
-  if (source?.perRow) return texts.filter((t) => wanted.some((n) => contentOf(t).includes(n)));
-  return texts;
+  return matching.length > 0 ? matching : texts;
 }
 
 /**

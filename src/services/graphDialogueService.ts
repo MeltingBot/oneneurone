@@ -36,10 +36,10 @@ export function forgetToolConversation(conversationId: string): void {
 }
 
 /** Name of the dossier's own DataLake among the sources (the model reads it; the referentials keep theirs) */
-const DOSSIER_LAKE_NAME = 'DataLake du dossier';
+export const DOSSIER_LAKE_NAME = 'DataLake du dossier';
 
 /** The reads of the dossier's own DataLake, as those of a referential */
-function dossierReads(api: LakeAPI, dossierId: string): LakeSource['reads'] {
+export function dossierReads(api: LakeAPI, dossierId: string): LakeSource['reads'] {
   return {
     count: (sel) => api.count(dossierId, sel),
     linksBetween: (a, b, o) => api.linksBetween(dossierId, a, b, o),
@@ -49,6 +49,7 @@ function dossierReads(api: LakeAPI, dossierId: string): LakeSource['reads'] {
     get: (ids, o) => api.get!(dossierId, ids, o),
     contacts: (id, o) => api.contacts!(dossierId, id, o),
     query: (text, o) => api.query!(dossierId, text, o),
+    ...(typeof api.linksAmong === 'function' && { linksAmong: (ids: string[], o: { limit: number }) => api.linksAmong!(dossierId, ids, o) }),
   };
 }
 

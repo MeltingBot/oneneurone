@@ -67,6 +67,16 @@ export interface LakeReads {
   get(ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts(id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
   query(text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  /** Contract 8 */
+  linksAmong?(ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+}
+
+/** The rows to work on in the DataLake shown (ZN's `DataLakeScope`, contract 8) */
+export interface LakeScope {
+  referential: string | null;
+  source: 'picked' | 'shown' | 'all' | 'none';
+  ids: string[];
+  total: number;
 }
 
 /** Subset of ZN's `DataLakeAPI` (plugin-api.d.ts) the tools use */
@@ -89,6 +99,10 @@ export interface LakeAPI {
   referential?(dossierId: string, referentialId: string): LakeReads;
   copyOrigin?(element: { properties: Array<{ key: string; value: unknown }> }): { id: string; referential: string | null } | null;
   show?(dossierId: string, target: { element: string; referential?: string | null }): Promise<boolean>;
+  /** Contract 8 */
+  linksAmong?(dossierId: string, ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+  scope?(dossierId: string, o: { limit: number }): Promise<LakeScope | null>;
+  onScopeChange?(dossierId: string, cb: () => void): () => void;
 }
 
 /** Contract of `api.datalake` the tools need on the dossier's own DataLake (get, contacts, query) */

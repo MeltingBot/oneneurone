@@ -12,7 +12,9 @@ import { useNeuroneStore } from '../stores/neuroneStore.ts';
 import { ImpulseCard } from './ImpulseCard.tsx';
 import { AnomalyCard } from './AnomalyCard.tsx';
 import { ContextPreview } from './ContextPreview.tsx';
-import { generateAlgorithmicImpulses, generateLLMImpulses, estimateLLMImpulses } from '../services/analysisService.ts';
+import { generateAlgorithmicImpulses, generateLLMImpulses, estimateLLMImpulses, analyzeLake, lakeAlgorithmicImpulses, generateLakeLLMImpulses, lakeSignalsMaterial, type LakeAnalysis } from '../services/analysisService.ts';
+import { useLakeScope, readLakeGraph, IMPULSE_LAKE_ROWS } from '../services/lakeScope.ts';
+import { DOSSIER_LAKE_ID } from '../services/graphTools/lakeTools.ts';
 import { CHARS_PER_TOKEN } from '../services/synapseService.ts';
 import { runQuickCoherence, runFullCoherence, estimateCoherenceSteps } from '../services/coherenceService.ts';
 import { AdvancedAnalysisDialog } from './AdvancedAnalysisDialog.tsx';
@@ -80,7 +82,11 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
   const { t } = useTranslation('neurone');
   const synapseConfig = useNeuroneStore((s) => s.synapseConfig);
   const cloudPreviewEnabled = useNeuroneStore((s) => s.cloudPreviewEnabled);
-  const impulses = useNeuroneStore((s) => s.impulses);
+  // In the DataLake shown: its rows picked or put forward (contract 8), its own impulses
+  const lakeScope = useLakeScope(dossierId, IMPULSE_LAKE_ROWS);
+  const lakeId = lakeScope ? lakeScope.referential ?? DOSSIER_LAKE_ID : null;
+  const storedImpulses = useNeuroneStore((s) => s.impulses);
+  const impulses = useMemo(() => storedImpulses.filter((i) => (i.lake ?? null) === lakeId), [storedImpulses, lakeId]);
   const impulseLoading = useNeuroneStore((s) => s.impulseLoading);
   const setImpulses = useNeuroneStore((s) => s.setImpulses);
   const dismissImpulse = useNeuroneStore((s) => s.dismissImpulse);
@@ -89,7 +95,9 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
   const setPendingPrompt = useNeuroneStore((s) => s.setPendingPrompt);
   const setPendingDeductionContext = useNeuroneStore((s) => s.setPendingDeductionContext);
 
-  const coherenceReport = useNeuroneStore((s) => s.coherenceReport);
+  // The coherence checks read the graph: none in the DataLake
+  const graphCoherence = useNeuroneStore((s) => s.coherenceReport);
+  const coherenceReport = lakeId ? null : graphCoherence;
   const coherenceLoading = useNeuroneStore((s) => s.coherenceLoading);
   const coherencePhase = useNeuroneStore((s) => s.coherencePhase);
   const coherenceDetail = useNeuroneStore((s) => s.coherenceDetail);
@@ -98,7 +106,6 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
   const setCoherencePhase = useNeuroneStore((s) => s.setCoherencePhase);
   const setCoherenceDetail = useNeuroneStore((s) => s.setCoherenceDetail);
   const dismissCoherenceAnomaly = useNeuroneStore((s) => s.dismissCoherenceAnomaly);
-  const clearImpulses = useNeuroneStore((s) => s.clearImpulses);
   const clearCoherence = useNeuroneStore((s) => s.clearCoherence);
 
   const [showDismissed, setShowDismissed] = useState(false);
@@ -126,6 +133,95 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
   const optionsRef = useRef<AdvancedAnalysisOptions | null>(null);
 
   const activeCount = impulses.filter((i) => !i.dismissed).length;
+  const lakeEmpty = !!lakeScope && lakeScope.ids.length === 0;
+
+  /** The impulses of the graph or of the DataLake shown replaced, the others kept */
+  const replaceImpulses = useCallback((next: Impulse[]) => {
+    setImpulses([...useNeuroneStore.getState().impulses.filter((i) => (i.lake ?? null) !== lakeId), ...next]);
+  }, [lakeId]);
+
+  // ─── DataLake: signals on the rows of the scope ────────────
+
+  const [lakePending, setLakePending] = useState<LakeAnalysis | null>(null);
+
+  const readLake = useCallback(async () => {
+    if (!lakeScope || lakeScope.ids.length === 0) return null;
+    return analyzeLake(await readLakeGraph(dossierId, lakeScope, true));
+  }, [lakeScope, dossierId]);
+
+  const startLakeQuick = useCallback(async () => {
+    setImpulsesFailure(null);
+    setAnalysisError(null);
+    setImpulseLoading(true);
+    try {
+      const a = await readLake();
+      if (!a) return;
+      const found = lakeAlgorithmicImpulses(dossierId, a);
+      replaceImpulses(found);
+      void saveImpulses(found);
+    } catch (err) {
+      console.error('[ImpulseList] DataLake analysis failed:', err);
+      setAnalysisError(errorMessage(err));
+    } finally {
+      setImpulseLoading(false);
+    }
+  }, [readLake, dossierId, replaceImpulses]);
+
+  const runLakeFull = useCallback(async (a: LakeAnalysis) => {
+    if (!synapseConfig) return;
+    setShowContextPreview(false);
+    setLakePending(null);
+    setImpulsesFailure(null);
+    setAnalysisError(null);
+    setImpulseLoading(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const algo = lakeAlgorithmicImpulses(dossierId, a);
+      replaceImpulses(algo);
+      let llm: Impulse[] = [];
+      try {
+        llm = await generateLakeLLMImpulses(synapseConfig, dossierId, a, controller.signal);
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        console.error('[ImpulseList] DataLake LLM impulses failed:', err);
+        setImpulsesFailure({ step: 'impulses', failed: 1, total: 1, message: errorMessage(err) });
+      }
+      replaceImpulses([...algo, ...llm]);
+      void saveImpulses([...algo, ...llm]);
+    } catch (err) {
+      if (!isAbortError(err)) {
+        console.error('[ImpulseList] DataLake analysis failed:', err);
+        setAnalysisError(errorMessage(err));
+      }
+    } finally {
+      setImpulseLoading(false);
+      abortRef.current = null;
+    }
+  }, [synapseConfig, dossierId, replaceImpulses]);
+
+  const startLakeFull = useCallback(async () => {
+    if (!synapseConfig) return;
+    setAnalysisError(null);
+    let a: LakeAnalysis | null;
+    try {
+      a = await readLake();
+    } catch (err) {
+      setAnalysisError(errorMessage(err));
+      return;
+    }
+    if (!a) return;
+    if (isRemoteEndpoint(synapseConfig) && cloudPreviewEnabled && a.signals.length > 0) {
+      // What the model gets: the signals, short ids and figures only
+      const { material } = lakeSignalsMaterial(a);
+      setLakePending(a);
+      setPreviewSignals(material);
+      setPreviewTokens(Math.round(material.length / CHARS_PER_TOKEN));
+      setShowContextPreview(true);
+      return;
+    }
+    await runLakeFull(a);
+  }, [synapseConfig, cloudPreviewEnabled, readLake, runLakeFull]);
   const anyLoading = impulseLoading || coherenceLoading;
 
   // Build label map for AnomalyCard element ID → label resolution
@@ -161,6 +257,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
   // ─── Quick analysis (algorithmic only, no LLM) ─────────────
 
   const startQuickAnalysis = useCallback(async () => {
+    if (lakeId) return startLakeQuick();
     setImpulsesFailure(null);
     setAnalysisError(null);
     useNeuroneStore.getState().setContextTrim('analysis', null);
@@ -169,7 +266,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
     setCoherencePhase('temporal' as CoherencePhase);
     try {
       const algoImpulses = generateAlgorithmicImpulses(dossierId);
-      setImpulses(algoImpulses);
+      replaceImpulses(algoImpulses);
       if (algoImpulses.length > 0) void saveImpulses(algoImpulses);
 
       const report = await runQuickCoherence(dossierId);
@@ -182,14 +279,18 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
       setImpulseLoading(false);
       setCoherenceLoading(false);
     }
-  }, [dossierId]);
+  }, [dossierId, lakeId, startLakeQuick, replaceImpulses]);
 
   // ─── Full analysis (algorithmic + LLM) ─────────────────────
 
   const startFullAnalysis = useCallback(() => {
     if (!synapseConfig) return;
+    if (lakeId) {
+      void startLakeFull();
+      return;
+    }
     setShowOptions(true);
-  }, [synapseConfig]);
+  }, [synapseConfig, lakeId, startLakeFull]);
 
   const handleOptionsConfirm = useCallback(async (options: AdvancedAnalysisOptions) => {
     setShowOptions(false);
@@ -242,7 +343,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
     try {
       // Algorithmic impulses (sync, immediate)
       const algoImpulses = generateAlgorithmicImpulses(dossierId, options.excludedTypes);
-      setImpulses(algoImpulses);
+      replaceImpulses(algoImpulses);
 
       // LLM impulses don't depend on the coherence report — start the request now
       // instead of waiting out the whole coherence pass first.
@@ -281,7 +382,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
         setImpulsesFailure({ step: 'impulses', failed: 1, total: 1, message: errorMessage(err) });
       }
       const allImpulses = [...algoImpulses, ...llmImpulses];
-      setImpulses(allImpulses);
+      replaceImpulses(allImpulses);
       if (allImpulses.length > 0) void saveImpulses(allImpulses);
     } catch (err) {
       if (!isAbortError(err)) {
@@ -294,7 +395,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
       setCoherenceDetail('');
       abortRef.current = null;
     }
-  }, [synapseConfig, dossierId]);
+  }, [synapseConfig, dossierId, replaceImpulses]);
 
   // ─── Callbacks ─────────────────────────────────────────────
 
@@ -337,8 +438,9 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
   }, []);
 
   const handleContextPreviewConfirm = useCallback(() => {
-    if (optionsRef.current) void runFullAnalysis(optionsRef.current);
-  }, [runFullAnalysis]);
+    if (lakePending) void runLakeFull(lakePending);
+    else if (optionsRef.current) void runFullAnalysis(optionsRef.current);
+  }, [runFullAnalysis, lakePending, runLakeFull]);
 
   const handleCopyResults = useCallback(() => {
     const parts: string[] = [];
@@ -423,7 +525,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
         <div className="flex items-center gap-1.5">
           <button
             onClick={startQuickAnalysis}
-            disabled={anyLoading}
+            disabled={anyLoading || lakeEmpty}
             className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium border border-border-default rounded hover:bg-bg-secondary disabled:opacity-50 text-text-primary"
             title={t('coherence_quick_tooltip')}
           >
@@ -433,7 +535,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
           {synapseConfig && (
             <button
               onClick={startFullAnalysis}
-              disabled={anyLoading}
+              disabled={anyLoading || lakeEmpty}
               className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium border border-border-default rounded hover:bg-bg-secondary disabled:opacity-50 text-text-primary"
               title={t('coherence_full_tooltip')}
             >
@@ -491,7 +593,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
           )}
           {(impulses.length > 0 || coherenceReport) && (
             <button
-              onClick={() => { clearImpulses(); clearCoherence(); setImpulsesFailure(null); setAnalysisError(null); useNeuroneStore.getState().setContextTrim('analysis', null); }}
+              onClick={() => { replaceImpulses([]); if (!lakeId) clearCoherence(); setImpulsesFailure(null); setAnalysisError(null); useNeuroneStore.getState().setContextTrim('analysis', null); }}
               className="p-1 text-text-tertiary hover:text-text-secondary"
               title={t('clear_results')}
             >
@@ -501,7 +603,15 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
         </div>
       </div>
 
-      {queryScope !== null && (
+      {lakeScope && (
+        <p className="px-3 py-1 text-xs text-text-tertiary border-b border-border-default shrink-0">
+          {lakeScope.source === 'none'
+            ? t('lake_scope_none', { total: lakeScope.total })
+            : t('lake_scope_line', { what: t(`lake_scope_${lakeScope.source}`), count: lakeScope.ids.length, total: lakeScope.total })}
+        </p>
+      )}
+
+      {!lakeScope && queryScope !== null && (
         <p className="px-3 py-1 text-xs text-text-tertiary border-b border-border-default shrink-0">
           {t('context_limited_query', queryScope)}
         </p>
@@ -769,7 +879,7 @@ export function ImpulseList({ dossierId }: ImpulseListProps) {
           rawData={previewSignals}
           tokenTotal={previewTokens}
           onConfirm={handleContextPreviewConfirm}
-          onCancel={() => setShowContextPreview(false)}
+          onCancel={() => { setShowContextPreview(false); setLakePending(null); }}
         />
       )}
 

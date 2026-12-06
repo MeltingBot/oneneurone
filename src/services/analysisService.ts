@@ -15,7 +15,9 @@ import { repairTruncatedJson } from './extractionService.ts';
 import { buildSanitizeMap, sanitizeGraphContext, sanitizeText, desanitizeText, withPseudonymNote } from './sanitizationService.ts';
 import { buildDossierIndex } from './graphTools/fromHost.ts';
 import { ToolSession } from './graphTools/session.ts';
-import { computeSignals, renderSignals } from './graphTools/signals.ts';
+import { computeSignals, renderSignals, type Signal, type SignalKind } from './graphTools/signals.ts';
+import type { GraphIndex } from './graphTools/graphIndex.ts';
+import { lakeIndex, type LakeGraph } from './lakeScope.ts';
 import { formatToolAnswer } from './graphDialogueService.ts';
 import type { LoopResult } from './graphTools/toolLoop.ts';
 import { useNeuroneStore } from '../stores/neuroneStore.ts';
@@ -275,36 +277,7 @@ export async function generateLLMImpulses(
         createdAt: new Date(),
       }];
     }
-    const response = await sendMessageNonStreaming(
-      withTaskBudget(config, 'analysis'),
-      [
-        { role: 'system', content: getPrompt('analysis-signals') },
-        { role: 'user', content: plan.material },
-      ],
-      signal,
-      config.provider !== 'anthropic',
-    );
-    // The model wrote short ids: the code puts the real names back, and only
-    // elements of the signals are kept as the impulse's elements
-    const { session } = plan;
-    const labelOf = (uuid: string) => session.index.elements.get(uuid)?.label;
-    const named = (text: string) => {
-      const cited = [...new Set(text.match(/\be\d{1,5}\b/g) ?? [])]
-        .map((ref) => ({ ref, uuid: session.uuid(ref) }))
-        .filter((c): c is { ref: string; uuid: string } => !!c.uuid)
-        .map((c) => ({ ...c, kind: 'e' as const }));
-      return formatToolAnswer({ answer: text, cited } as unknown as LoopResult, labelOf);
-    };
-    return parseLLMImpulses(response, dossierId).map((imp) => ({
-      ...imp,
-      title: named(plan.sanitizeMap ? desanitizeText(imp.title, plan.sanitizeMap) : imp.title),
-      message: named(plan.sanitizeMap ? desanitizeText(imp.message, plan.sanitizeMap) : imp.message),
-      elementLabels: imp.elementLabels
-        ?.map((r) => session.uuid(r.trim()))
-        .filter((u): u is string => !!u)
-        .map((u) => labelOf(u)!)
-        .filter(Boolean),
-    }));
+    return (await wordSignals(config, dossierId, plan.material, plan.session, plan.sanitizeMap, signal)).map((w) => w.impulse);
   }
 
   const response = await sendMessageNonStreaming(
@@ -414,6 +387,150 @@ function tryParseImpulses(text: string): RawLLMImpulse[] | null {
 }
 
 // ─── Combined analysis ─────────────────────────────────────
+
+/**
+ * Signals worded by the model: it gets short ids and figures, the code puts
+ * the real names back; an impulse's elements are those of the signals it
+ * cites (their ids given with it).
+ */
+async function wordSignals(
+  config: SynapseConfig,
+  dossierId: string,
+  material: string,
+  session: ToolSession,
+  sanitizeMap: SanitizeMap | null,
+  signal?: AbortSignal,
+): Promise<Array<{ impulse: Impulse; elementIds: string[] }>> {
+  const response = await sendMessageNonStreaming(
+    withTaskBudget(config, 'analysis'),
+    [
+      { role: 'system', content: getPrompt('analysis-signals') },
+      { role: 'user', content: material },
+    ],
+    signal,
+    config.provider !== 'anthropic',
+  );
+  const labelOf = (uuid: string) => session.index.elements.get(uuid)?.label;
+  const named = (text: string) => {
+    const cited = [...new Set(text.match(/\be\d{1,5}\b/g) ?? [])]
+      .map((ref) => ({ ref, uuid: session.uuid(ref) }))
+      .filter((c): c is { ref: string; uuid: string } => !!c.uuid)
+      .map((c) => ({ ...c, kind: 'e' as const }));
+    return formatToolAnswer({ answer: text, cited } as unknown as LoopResult, labelOf);
+  };
+  return parseLLMImpulses(response, dossierId).map((imp) => {
+    const elementIds = (imp.elementLabels ?? [])
+      .map((r) => session.uuid(r.trim()))
+      .filter((u): u is string => !!u && !!labelOf(u));
+    return {
+      elementIds,
+      impulse: {
+        ...imp,
+        title: named(sanitizeMap ? desanitizeText(imp.title, sanitizeMap) : imp.title),
+        message: named(sanitizeMap ? desanitizeText(imp.message, sanitizeMap) : imp.message),
+        elementLabels: elementIds.map((u) => labelOf(u)!),
+      },
+    };
+  });
+}
+
+// ─── DataLake (contract 8) ─────────────────────────────────
+//
+// On the rows of the DataLake shown (picked, put forward, or all of a small
+// one) and their links: signals computed by the code, shown as they are
+// (quick analysis) or worded by the model (advanced analysis). No graph
+// metrics nor coherence checks: they read the graph.
+
+/** The rows of a scope, their index and the signals computed on them */
+export interface LakeAnalysis {
+  graph: LakeGraph;
+  index: GraphIndex;
+  signals: Signal[];
+}
+
+export function analyzeLake(graph: LakeGraph): LakeAnalysis {
+  const index = lakeIndex(graph);
+  return { graph, index, signals: computeSignals(index) };
+}
+
+const SIGNAL_TYPE: Record<SignalKind, ImpulseType> = {
+  shared_value: 'pattern', shared_neighbors: 'pattern', growth: 'temporal', distance: 'anomaly', ratio: 'anomaly',
+};
+/** Labels named at most in an impulse */
+const LAKE_NAMED = 12;
+/** Rows of most links listed at most */
+const LAKE_HUBS = 5;
+
+function lakeImpulse(dossierId: string, g: LakeGraph, labelOf: (id: string) => string, type: ImpulseType, title: string, message: string, ids: string[]): Impulse {
+  const shown = ids.slice(0, LAKE_NAMED);
+  return {
+    ...makeImpulse(dossierId, type, title, message, shown.map(labelOf)),
+    lake: g.lake,
+    lakeRows: shown.map((id) => ({ label: labelOf(id), lake: g.lake, row: id })),
+  };
+}
+
+/** Impulses of the signals, shown as computed (no model), with the rows without link and those of most links. */
+export function lakeAlgorithmicImpulses(dossierId: string, a: LakeAnalysis): Impulse[] {
+  const t = getServiceT();
+  const labelOf = (id: string) => a.index.elements.get(id)?.label ?? id;
+  const fr = (n: unknown) => String(n).replace('.', ',');
+  const names = (ids: string[]) => ids.slice(0, LAKE_NAMED).map(labelOf).join(', ') + (ids.length > LAKE_NAMED ? ` (+${ids.length - LAKE_NAMED})` : '');
+  const out: Impulse[] = [];
+  for (const sig of a.signals) {
+    const f = sig.facts;
+    const [first, second] = sig.elementIds;
+    const vars: Record<string, string | number> = {
+      label: labelOf(first ?? ''), other: second ? labelOf(second) : '', names: names(sig.elementIds), count: sig.elementIds.length,
+      property: String(f.property ?? ''), value: String(f.value ?? ''), common: Number(f.common_neighbors ?? 0),
+      ratio: fr(f.last_year_vs_average ?? ''), km: fr(f.median_km ?? ''), typeKm: fr(f.type_median_km ?? ''),
+      perLink: fr(f.per_link ?? ''), typePerLink: fr(f.type_median_per_link ?? ''), links: Number(f.links ?? 0),
+    };
+    out.push(lakeImpulse(dossierId, a.graph, labelOf, SIGNAL_TYPE[sig.kind], t(`lake_sig_${sig.kind}_title`, vars), t(`lake_sig_${sig.kind}_msg`, vars), sig.elementIds));
+  }
+  // Degrees among the rows of the scope (links read only)
+  if (a.graph.links.length > 0 || a.graph.rows.length > 1) {
+    const degree = new Map<string, number>(a.graph.rows.map((r) => [r.id, 0]));
+    for (const l of a.graph.links) {
+      if (!degree.has(l.fromId) || !degree.has(l.toId) || l.fromId === l.toId) continue;
+      degree.set(l.fromId, degree.get(l.fromId)! + 1);
+      degree.set(l.toId, degree.get(l.toId)! + 1);
+    }
+    const isolated = [...degree].filter(([, n]) => n === 0).map(([id]) => id);
+    if (isolated.length > 0 && isolated.length < degree.size) {
+      out.push(lakeImpulse(dossierId, a.graph, labelOf, 'gap', t('lake_isolated_title', { count: isolated.length }), t('lake_isolated_msg', { count: isolated.length, names: names(isolated) }), isolated));
+    }
+    const linked = [...degree.values()].filter((n) => n > 0).sort((x, y) => x - y);
+    const median = linked.length > 0 ? linked[Math.floor(linked.length / 2)]! : 0;
+    const hubs = [...degree].filter(([, n]) => n >= Math.max(5, 3 * median)).sort((x, y) => y[1] - x[1]).slice(0, LAKE_HUBS);
+    if (hubs.length > 0) {
+      out.push(lakeImpulse(dossierId, a.graph, labelOf, 'suggestion', t('lake_hubs_title', { count: hubs.length }),
+        t('lake_hubs_msg', { list: hubs.map(([id, n]) => `${labelOf(id)} (${n})`).join(', '), median }), hubs.map(([id]) => id)));
+    }
+  }
+  if (out.length === 0) out.push({ ...makeImpulse(dossierId, 'suggestion', t('signals_none_title'), t('signals_none_msg')), lake: a.graph.lake });
+  return out;
+}
+
+/** What the model gets for the DataLake's impulses: the signals, with short ids and figures only. */
+export function lakeSignalsMaterial(a: LakeAnalysis): { material: string; session: ToolSession } {
+  const session = new ToolSession(a.index);
+  return { session, material: renderSignals(a.signals, a.index, (id) => session.short('e', id)) };
+}
+
+/** Impulses worded by the model from the signals of the rows of a scope. */
+export async function generateLakeLLMImpulses(config: SynapseConfig, dossierId: string, a: LakeAnalysis, signal?: AbortSignal): Promise<Impulse[]> {
+  if (a.signals.length === 0) {
+    const t = getServiceT();
+    return [{ ...makeImpulse(dossierId, 'suggestion', t('signals_none_title'), t('signals_none_msg')), source: 'llm', lake: a.graph.lake }];
+  }
+  const { material, session } = lakeSignalsMaterial(a);
+  return (await wordSignals(config, dossierId, material, session, null, signal)).map(({ impulse, elementIds }) => ({
+    ...impulse,
+    lake: a.graph.lake,
+    lakeRows: elementIds.map((id) => ({ label: session.index.elements.get(id)?.label ?? id, lake: a.graph.lake, row: id })),
+  }));
+}
 
 export async function analyzeGraph(
   config: SynapseConfig | null,

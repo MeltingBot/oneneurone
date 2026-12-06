@@ -386,6 +386,10 @@ export interface Impulse {
   elementLabels?: string[];
   dismissed: boolean;
   createdAt: Date;
+  /** Impulse of a DataLake's rows: 'dossier' or the referential's id (none: the graph's) */
+  lake?: string;
+  /** Its rows, by label, to show them in the DataLake */
+  lakeRows?: LakeLink[];
 }
 
 // ─── Cross-Analysis (Phase 5) ─────────────────────────────

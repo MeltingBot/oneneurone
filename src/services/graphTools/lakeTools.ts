@@ -237,13 +237,17 @@ function lakeById(ctx: LakeContext, id: string): LakeSource | null {
 }
 
 /** The DataLakes a call reads: the one named by `lake` (its name or id), or all */
-function lakesFor(ctx: LakeContext, name: unknown): LakeSource[] {
-  if (typeof name !== 'string' || !name.trim()) return ctx.lake.lakes;
+function lakesFor(ctx: LakeContext, raw: unknown): LakeSource[] {
+  if (typeof raw !== 'string' || !raw.trim()) return ctx.lake.lakes;
+  // The name as the model wrote it may be a pseudonym
+  const name = decoded(ctx, raw.trim());
   const key = normalizeText(name);
-  const found = ctx.lake.lakes.find((l) => l.id === name.trim() || normalizeText(l.name) === key)
-    ?? ctx.lake.lakes.find((l) => normalizeText(l.name).includes(key));
-  if (!found) throw new ToolError('unknown_lake', `Aucun DataLake « ${name} ».`, { lakes: ctx.lake.lakes.map((l) => l.name) });
-  return [found];
+  const exact = ctx.lake.lakes.find((l) => l.id === name || normalizeText(l.name) === key);
+  if (exact) return [exact];
+  const partial = key ? ctx.lake.lakes.filter((l) => normalizeText(l.name).includes(key)) : [];
+  if (partial.length === 1) return partial;
+  if (partial.length > 1) throw new ToolError('ambiguous_lake', `« ${raw} » désigne plusieurs DataLakes : donnez son nom entier.`, { lakes: partial.map((l) => l.name) });
+  throw new ToolError('unknown_lake', `Aucun DataLake « ${raw} ».`, { lakes: ctx.lake.lakes.map((l) => l.name) });
 }
 
 /** The DataLake row a graph element was copied from: its session key, or null */
@@ -386,13 +390,15 @@ async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise
     return fromKey(ctx, key, ref, param);
   }
   const real = decoded(ctx, text);
+  // A DataLake that cannot be read: the others answer, and it is said if nothing is found
+  const failed = new Map<string, string>();
   // A row id as written in the graph's DataLake property
   const byId: ResolvedRow[] = [];
   for (const lake of ctx.lake.lakes) {
     try {
       const [row] = await lake.reads.get([real]);
       if (row && !isLinkRow(row)) byId.push({ lake, id: row.id, label: row.label });
-    } catch { /* this DataLake unreadable: the others answer */ }
+    } catch (err) { failed.set(lake.name, errText(err)); }
   }
   if (byId.length === 1) return byId[0]!;
   const graph = ctx.session.resolveElement(text);
@@ -405,7 +411,7 @@ async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise
     try {
       const { hits } = await lake.reads.search(real, { limit: 5, in: 'elements' });
       for (const h of hits) if (!isLinkRow(h)) rows.push({ lake, row: h });
-    } catch { /* idem */ }
+    } catch (err) { failed.set(lake.name, errText(err)); }
   }
   const exact = rows.filter((r) => normalizeText(r.row.label) === normalizeText(real));
   const chosen = exact.length === 1 ? exact[0]! : rows.length === 1 ? rows[0]! : null;
@@ -416,7 +422,30 @@ async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise
       candidates: [...byId.map((r) => rowRef(ctx, r.lake, r.id, r.label)), ...rows.map((r) => elementRow(ctx, r.lake, r.row))].slice(0, 8),
     });
   }
-  throw new ToolError('not_found', `Aucune ligne « ${ref} » dans les DataLakes.`, { param, hint: 'utilisez lake_search' });
+  if (failed.size === ctx.lake.lakes.length) {
+    throw new ToolError('datalake_failed', `Lecture impossible : ${[...failed].map(([l, m]) => `${l} (${m})`).join(' ; ')}`, { param });
+  }
+  throw new ToolError('not_found', `Aucune ligne « ${ref} » dans les DataLakes.`, compact({
+    param, hint: 'utilisez lake_search', failed: failed.size > 0 ? [...failed.keys()] : undefined,
+  }));
+}
+
+/**
+ * Boxes (degrees) holding the circle of `km` around `centre`: one, or two
+ * across the ±180° meridian; all longitudes when the circle reaches a pole.
+ */
+export function nearBoxes(centre: { lat: number; lng: number }, km: number): Bbox[] {
+  const dLat = km / 111.32;
+  const minLat = Math.max(-90, centre.lat - dLat);
+  const maxLat = Math.min(90, centre.lat + dLat);
+  const cos = Math.cos(centre.lat * Math.PI / 180);
+  const dLng = cos > 1e-9 ? km / (111.32 * cos) : 360;
+  if (minLat <= -90 || maxLat >= 90 || dLng >= 180) return [{ minLat, maxLat, minLng: -180, maxLng: 180 }];
+  const minLng = centre.lng - dLng;
+  const maxLng = centre.lng + dLng;
+  if (minLng < -180) return [{ minLat, maxLat, minLng: minLng + 360, maxLng: 180 }, { minLat, maxLat, minLng: -180, maxLng }];
+  if (maxLng > 180) return [{ minLat, maxLat, minLng, maxLng: 180 }, { minLat, maxLat, minLng: -180, maxLng: maxLng - 360 }];
+  return [{ minLat, maxLat, minLng, maxLng }];
 }
 
 /** Runs `fn` on each DataLake; one that fails is reported, the others still answer */
@@ -511,17 +540,23 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     const centre = { lat: a.lat as number, lng: a.lng as number };
     const km = a.km as number;
     const limit = (a.limit as number | undefined) ?? 20;
-    // The box around the circle, then the rows within the radius, nearest first
-    const dLat = km / 111.32;
-    const dLng = km / (111.32 * Math.max(0.01, Math.cos(centre.lat * Math.PI / 180)));
-    const bbox = { minLat: centre.lat - dLat, maxLat: centre.lat + dLat, minLng: centre.lng - dLng, maxLng: centre.lng + dLng };
-    const kind = typeof a.kind === 'string' ? a.kind : undefined;
+    // The boxes around the circle, then the rows within the radius, nearest first
+    const boxes = nearBoxes(centre, km);
+    const kind = typeof a.kind === 'string' ? decoded(ctx, a.kind) : undefined;
     const { done, failed } = await onEach(ctx, lakesFor(ctx, a.lake), async (lake) => {
-      const { docs, truncated } = await lake.reads.inArea(bbox, { limit: NEAR_READ, ...(kind && { kind }) });
-      const within = docs
-        .filter((d) => d.geo)
-        .map((d) => ({ d, dist: haversineKm(centre, d.geo!) }))
-        .filter((x) => x.dist <= km);
+      const seen = new Set<string>();
+      const within: Array<{ d: LakeElementRow; dist: number }> = [];
+      let truncated = false;
+      for (const bbox of boxes) {
+        const res = await lake.reads.inArea(bbox, { limit: NEAR_READ, ...(kind && { kind }) });
+        truncated ||= res.truncated;
+        for (const d of res.docs) {
+          if (!d.geo || seen.has(d.id)) continue;
+          seen.add(d.id);
+          const dist = haversineKm(centre, d.geo);
+          if (dist <= km) within.push({ d, dist });
+        }
+      }
       return { lake, within, truncated };
     });
     const all = done.flatMap((x) => x.value.within.map((w) => ({ ...w, lake: x.value.lake }))).sort((x, y) => x.dist - y.dist);
@@ -535,7 +570,10 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       shown: Math.min(limit, all.length),
       results: all.slice(0, limit).map((x) => compact({ ...elementRow(ctx, x.lake, x.d), distance_km: Math.round(x.dist * 100) / 100 })),
       failed,
-      hint: all.length === 0 ? 'aucune ligne localisée dans ce rayon : élargissez km, ou vérifiez kind' : undefined,
+      // Over the rows read, the box gives them in index order: the nearest may be missing
+      hint: truncated
+        ? `résultat partiel : la zone a plus de ${NEAR_READ} lignes, les plus proches peuvent manquer ; réduisez km ou précisez kind avant de conclure`
+        : all.length === 0 ? 'aucune ligne localisée dans ce rayon : élargissez km, ou vérifiez kind' : undefined,
     });
   },
 

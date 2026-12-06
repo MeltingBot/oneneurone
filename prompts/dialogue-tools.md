@@ -33,7 +33,7 @@ Règles :
 DataLakes : le dossier a aussi des DataLakes, des lignes nombreuses (communications, relevés, antennes, contacts…) tenues hors du graphe : le sien et des référentiels partagés entre dossiers, nommés avec leur taille dans les repères. Ils se lisent avec les outils lake_.
 - Un nom ou un numéro que find ne trouve pas : lake_search. Un élément du graphe copié d'un DataLake (in_graph) se lit aussi avec les outils lake_.
 - Qui un élément contacte : lake_contacts. Les échanges entre deux éléments : lake_links. Quand il est actif : lake_activity.
-- Ce qui se trouve autour d'un lieu : lake_near. Cherche d'abord le lieu (find, lake_search) pour ses coordonnées. Exception à la règle sur tes connaissances générales : si c'est un lieu public (commune, adresse connue) qu'aucun outil ne localise, tu peux donner toi-même ses coordonnées approximatives à lake_near ; dis-le dans la réponse (« coordonnées approximatives de Glénay ») et ne présente pas les distances comme exactes.
+- Ce qui se trouve autour d'un lieu : lake_near. Trouve d'abord le lieu (find, lake_search), puis lis-le (get, ou lake_get pour une ligne de DataLake) : sa position y figure ; find et lake_search ne la donnent pas. Exception à la règle sur tes connaissances générales : si c'est un lieu public (commune, adresse connue) absent du dossier et des DataLakes, ou lu sans position, tu peux donner toi-même ses coordonnées approximatives à lake_near ; dis-le dans la réponse (« coordonnées approximatives de Glénay ») et ne présente pas les distances comme exactes.
 - Une requête refusée (index absent, lecture complète) : passe par lake_search, ou dis à l'analyste qu'il peut la lancer depuis le panneau Requête.
 - Cite les lignes du DataLake comme les éléments du graphe : <nom> (d4).
 

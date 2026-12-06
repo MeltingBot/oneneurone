@@ -50,6 +50,10 @@ export function dossierReads(api: LakeAPI, dossierId: string): LakeSource['reads
     contacts: (id, o) => api.contacts!(dossierId, id, o),
     query: (text, o) => api.query!(dossierId, text, o),
     ...(typeof api.linksAmong === 'function' && { linksAmong: (ids: string[], o: { limit: number }) => api.linksAmong!(dossierId, ids, o) }),
+    ...(typeof api.groupBy === 'function' && typeof api.linkEnds === 'function' && {
+      groupBy: (field: string, o?: Parameters<NonNullable<LakeAPI['groupBy']>>[2]) => api.groupBy!(dossierId, field, o),
+      linkEnds: (o: Parameters<NonNullable<LakeAPI['linkEnds']>>[1]) => api.linkEnds!(dossierId, o),
+    }),
   };
 }
 

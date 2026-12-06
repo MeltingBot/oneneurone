@@ -103,7 +103,7 @@ Exemple : {"id": "d4", "from": "2024-03", "to": "2024-06", "limit": 15}
 
 ## lake_links
 
-Liens du DataLake entre deux éléments, dans les deux sens, les plus anciens d'abord : date et heure, type, sens (a→b ou b→a). Filtrable par période et par type de lien.
+Liens du DataLake entre deux éléments, dans les deux sens, les plus anciens d'abord : date et heure, type, sens (a→b ou b→a), et leurs propriétés (quelques-unes, abrégées : lake_get sur le lien les donne toutes). Filtrable par période et par type de lien.
 Exemple : {"a": "d4", "b": "d17", "from": "2024-05", "limit": 20}
 
 ## lake_activity
@@ -113,16 +113,16 @@ Exemple : {"id": "d4", "buckets": 12}
 
 ## lake_query
 
-Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Les index qui manquent sont construits par ZeroNeurone, comme le fait le panneau (quelques secondes sur un gros DataLake) ; une requête que seule une lecture complète servirait est refusée, avec la raison. Renvoie total (toutes les lignes qui répondent) et une page de lignes (read), regroupées par site (shown entrées). Pour compter des lignes (« combien de… »), c'est l'outil : total est le compte exact, lake_search n'en donne pas. Pour classer (les plus, les moins, par valeur ou par élément), utilisez lake_group. Pour une distance à un point, utilisez lake_near.
-Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "operateur = \"FREE MOBILE\" AND NOT departement IN (\"971\", \"972\", \"973\", \"974\", \"976\")", "limit": 1} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
+Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Les index qui manquent sont construits par ZeroNeurone, comme le fait le panneau (quelques secondes sur un gros DataLake) ; une requête que seule une lecture complète servirait est refusée, avec la raison. Renvoie total (toutes les lignes qui répondent) et une page de lignes (read), regroupées par site (shown entrées). Pour compter des lignes (« combien de… »), c'est l'outil : total est le compte exact, lake_search n'en donne pas. Pour classer (les plus, les moins, par valeur ou par élément), utilisez lake_group. Les liens rendus portent leurs propriétés (quelques-unes) ; une requête de liens lit ceux d'un bout nommé (from.label ou to.label), d'une période ou d'un lieu, puis vérifie les autres conditions, propriétés des liens comprises ("Nom de la propriété" = "valeur"). Pour une distance à un point, utilisez lake_near.
+Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "operateur = \"FREE MOBILE\" AND NOT departement IN (\"971\", \"972\", \"973\", \"974\", \"976\")", "limit": 1} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""} · {"query": "type = \"link\" AND to.label = \"Société X\" AND fonction CONTAINS \"gérant\""}
 
 ## lake_group
 
 Classement par compte sur les DataLakes (ou celui nommé par lake), par les index, sans lire les lignes : les plus nombreux d'abord, ou les moins nombreux avec order "fewest". Deux formes, l'une ou l'autre :
 - field : les éléments par valeur d'un champ (tag, label, source ou une propriété), ceux que trouve query (ZNQuery sur les éléments) ou tous ; groups donne chaque valeur et son nombre d'éléments.
-- end : les liens par élément à ce bout ("from" ou "to"), de type type seulement s'il est donné (écrit exactement) ; elements donne chaque élément (identifiant, libellé) et son nombre de liens. Pour « quelle commune a le plus (ou le moins) d'élus », quand chaque élu est relié à sa commune : end "to".
+- end : les liens par élément à ce bout ("from" ou "to"), de type type seulement s'il est donné (écrit exactement) ; elements donne chaque élément (identifiant, libellé) et son nombre de liens. Pour classer des éléments par le nombre d'éléments qui leur sont reliés (le lieu qui en réunit le plus ou le moins) : end, du côté où ils sont.
 tied_with_first : nombre de valeurs ou d'éléments à égalité avec le premier (more_tied : peut-être davantage) ; s'il dépasse 1, dis qu'il y a égalité et combien, ne présente pas le premier comme le seul. Avec end, un élément sans aucun lien de ce côté n'est dans aucun groupe : le moins nombreux est parmi ceux qui en ont au moins un. distinct_values / elements_with_links : nombre de groupes ; counted / links_counted : lignes comptées.
-Exemples : {"end": "to", "order": "fewest", "limit": 5} · {"field": "operateur", "query": "departement = \"79\""} · {"end": "to", "type": "Élu", "limit": 10}
+Exemples : {"end": "to", "order": "fewest", "limit": 5} · {"field": "operateur", "query": "departement = \"79\""} · {"end": "to", "type": "membre", "limit": 10}
 
 ## where
 

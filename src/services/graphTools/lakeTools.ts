@@ -325,7 +325,7 @@ const SITE_VALUE_MAX = 80;
  * (common) and, for those that differ, their distinct values (varies). A
  * row alone keeps its properties. Order: that of the first row of each site.
  */
-function siteEntries(ctx: LakeContext, items: Array<{ lake: LakeSource; row: LakeElementRow; extra?: Record<string, unknown> }>): Record<string, unknown>[] {
+function siteEntries(ctx: LakeContext, items: Array<{ lake: LakeSource; row: LakeElementRow; extra?: Record<string, unknown> }>, limit = Infinity): { entries: Record<string, unknown>[]; sites: number } {
   const groups = new Map<string, typeof items>();
   for (const it of items) {
     const g = it.row.geo;
@@ -336,11 +336,12 @@ function siteEntries(ctx: LakeContext, items: Array<{ lake: LakeSource; row: Lak
   }
   const value = (v: unknown) => truncateText(valueText(v), SITE_VALUE_MAX);
   const filled = (v: unknown) => v != null && v !== '';
-  return [...groups.values()].map((list) => {
+  // Short ids are issued for the entries kept only
+  const entries = [...groups.values()].slice(0, limit).map((list) => {
     const first = list[0]!;
     const out = elementRow(ctx, first.lake, first.row);
     // Short ids of the other rows, for their cards (lake_get)
-    const others = list.slice(1).map((x) => ctx.session.lakeShort(rowKey(x.lake.id, x.row.id), x.row.label));
+    const others = list.slice(1, 6).map((x) => ctx.session.lakeShort(rowKey(x.lake.id, x.row.id), x.row.label));
     const keys = [...new Set(list.flatMap((x) => Object.keys(x.row.properties ?? {})))];
     const common: Array<[string, string]> = [];
     const varies: Array<[string, string[]]> = [];
@@ -355,11 +356,12 @@ function siteEntries(ctx: LakeContext, items: Array<{ lake: LakeSource; row: Lak
       in_graph: out.in_graph ?? list.map((x) => inGraph(ctx, x.lake, x.row.id)).find(Boolean),
       ...first.extra,
       rows: list.length > 1 ? list.length : undefined,
-      other_ids: others.length > 0 ? others.slice(0, 5) : undefined,
+      other_ids: others.length > 0 ? others : undefined,
       [list.length > 1 ? 'common' : 'properties']: common.length > 0 ? Object.fromEntries(common.slice(0, SITE_PROPS)) : undefined,
       varies: varies.length > 0 ? Object.fromEntries(varies.slice(0, SITE_PROPS)) : undefined,
     });
   });
+  return { entries, sites: groups.size };
 }
 
 /** Labels of rows of one DataLake (the ends of links), read at once */
@@ -549,7 +551,7 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       const { hits, next } = await lake.reads.search(text, { limit, in: where });
       const links = hits.filter(isLinkRow);
       const labels = links.length > 0 ? await labelsOf(ctx, lake, links.flatMap((l) => [l.fromId, l.toId])) : new Map<string, string>();
-      const elements = siteEntries(ctx, hits.filter((h): h is LakeElementRow => !isLinkRow(h)).map((row) => ({ lake, row })));
+      const elements = siteEntries(ctx, hits.filter((h): h is LakeElementRow => !isLinkRow(h)).map((row) => ({ lake, row }))).entries;
       return { rows: [...elements, ...links.map((h) => linkRow(ctx, lake, h, labels))], more: next != null };
     });
     const results = done.flatMap((d) => d.value.rows);
@@ -613,15 +615,14 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     const all = done.flatMap((x) => x.value.within.map((w) => ({ ...w, lake: x.value.lake }))).sort((x, y) => x.dist - y.dist);
     const truncated = done.some((x) => x.value.truncated);
     // One entry per site (rows of one mast), nearest first
-    const sites = siteEntries(ctx, all.map((x) => ({ lake: x.lake, row: x.d, extra: { distance_km: Math.round(x.dist * 100) / 100 } })));
-    const shown = sites.slice(0, limit);
+    const { entries: shown, sites } = siteEntries(ctx, all.map((x) => ({ lake: x.lake, row: x.d, extra: { distance_km: Math.round(x.dist * 100) / 100 } })), limit);
     return compact({
       centre,
       km,
       kind,
       found: truncated ? undefined : all.length,
       found_at_least: truncated ? all.length : undefined,
-      sites: sites.length,
+      sites,
       shown: shown.length,
       results: shown,
       failed,
@@ -689,7 +690,7 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       const res = await lake.reads.query(text, { limit });
       if (res.status !== 'done') return { lake, refusal: queryRefusal(res) };
       if (res.kind === 'elements') {
-        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: siteEntries(ctx, res.rows.map((row) => ({ lake, row }))) }) };
+        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: siteEntries(ctx, res.rows.map((row) => ({ lake, row }))).entries }) };
       }
       const labels = await labelsOf(ctx, lake, res.rows.flatMap((l) => [l.fromId, l.toId]));
       return {

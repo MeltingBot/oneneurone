@@ -205,8 +205,9 @@ export default defineConfig({
           react: 'React',
           'react-dom': 'ReactDOM',
         },
-        // Single chunk — no code splitting for plugin
-        manualChunks: undefined,
+        // Single file — ZN loads the plugin from a blob: URL, so a split
+        // chunk (e.g. the dynamic import('jszip')) could never be resolved.
+        inlineDynamicImports: true,
       },
     },
 

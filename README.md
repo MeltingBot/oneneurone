@@ -47,9 +47,11 @@ OneNeurone fonctionne en **deux modes** :
 | Mode | Usage | Commande |
 |------|-------|----------|
 | **Workspace** | Developpement dans le monorepo | `npm run dev` |
-| **Plugin externe** | Fichier unique depose dans `dist/plugins/` de ZN | `npm run build:plugin` |
+| **Plugin externe** | Fichier `oneneurone.js` depose dans `dist/plugins/` de ZN | `npm run build:plugin` |
 
-Le mode plugin produit un fichier `oneneurone.js` (~17 MB) avec les assets et le worker inlines (logo en base64). React/ReactDOM sont externalises (fournis par ZN via `globalThis`).
+Le mode plugin produit un seul fichier, `oneneurone.js` (~17 MB) : assets (logo en base64), worker et modules charges a la demande (jszip pour les `.docx`) y sont inlines. ZN charge le plugin depuis une URL `blob:`, d'ou aucun fichier voisin ne peut etre resolu. React, ReactDOM, le runtime JSX et Dexie sont externalises : ZN les fournit et reecrit leurs imports au chargement.
+
+Ce mode est appele a disparaitre : OneNeurone sera integre dans ZeroNeurone, et `npm run publish:plugin` n'est plus utilise.
 
 ## Architecture
 

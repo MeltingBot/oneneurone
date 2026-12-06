@@ -85,6 +85,7 @@
   "sanitization_redact": "Redact (names replaced with [REDACTED])",
   "sanitization_hint": "Replaces names and personal information with pseudonyms before sending. The LLM works on anonymized data; responses are de-anonymized locally.",
   "sanitization_active": "Pseudonymized",
+  "preview_datalake_clear": "DataLake rows read by the tools are sent to the model as they are, without pseudonymization.",
   "sanitization_gliner_hint": "Local GLiNER is disabled: only emails, phones, IBANs and entities already in the graph are pseudonymized for this document. Enable GLiNER in settings to also cover new names.",
   "provider_ollama": "Ollama (local)",
   "provider_lmstudio": "LM Studio (local)",

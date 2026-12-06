@@ -7,7 +7,7 @@ import { DialogueMessage } from './DialogueMessage.tsx';
 import { sendMessage, withTaskBudget, ensureModelWindow, getInputCharBudget, getModelWindow, CHARS_PER_TOKEN } from '../services/synapseService.ts';
 import { isRemoteEndpoint } from '../services/endpointLocality.ts';
 import { ContextPreview } from './ContextPreview.tsx';
-import { askWithTools, toolModePreview, forgetToolConversation } from '../services/graphDialogueService.ts';
+import { askWithTools, toolModePreview, forgetToolConversation, readyLake } from '../services/graphDialogueService.ts';
 import { getHostAPI } from '../hostAPI.ts';
 import {
   buildGraphContext,
@@ -158,7 +158,8 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
     llmMessages: LLMMessage[];
   } | null>(null);
   // Tool mode (context too large for the model): question awaiting the privacy preview
-  const [toolPreview, setToolPreview] = useState<{ question: string; frame: string } | null>(null);
+  // Tool mode also when the dossier has a DataLake ready (`lake`: its rows go as they are, said in the preview)
+  const [toolPreview, setToolPreview] = useState<{ question: string; frame: string; lake: boolean } | null>(null);
   const toolPreviewData = useMemo(
     () => (toolPreview && synapseConfig
       ? toolModePreview({
@@ -354,8 +355,10 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
     useNeuroneStore.getState().setContextTrim('dialogue', trim);
 
     // Too large for the model window: rather than answering from a cut
-    // context, the model reads the dossier through the graph tools
-    if (trim) {
+    // context, the model reads the dossier through the graph tools. A
+    // DataLake is only read through its tools: the tool mode then, whatever the size
+    const lake = await readyLake(dossierId);
+    if (trim || lake) {
       useNeuroneStore.getState().setContextTrim('dialogue', null);
       sanitizeMapRef.current = null;
       // Hidden deduction frame of an impulse ("Interroger"): sent with this question only
@@ -366,7 +369,7 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
         useNeuroneStore.setState({ currentConversationId: generateUUID() });
       }
       if (isCloud && useNeuroneStore.getState().cloudPreviewEnabled) {
-        setToolPreview({ question: text, frame });
+        setToolPreview({ question: text, frame, lake: !!lake });
         return;
       }
       void executeToolSend(text, frame);
@@ -768,6 +771,7 @@ export function DialogueChat({ dossierId }: DialogueChatProps) {
       {toolPreview && toolPreviewData && (
         <ContextPreview
           rawData={toolPreviewData}
+          notice={toolPreview.lake ? t('preview_datalake_clear') : undefined}
           onConfirm={() => {
             const { question, frame } = toolPreview;
             setToolPreview(null);

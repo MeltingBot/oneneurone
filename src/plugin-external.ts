@@ -54,6 +54,8 @@ export async function register(api: any): Promise<void> {
     filterOutcome: api.filterOutcome,
     // ZNQuery evaluation for the graph tools (when ZN exposes it, `features.queryEngine`)
     query: api.query,
+    // DataLake reads for the discussion's tools (ZN with NeuroneDB, `features.datalake`)
+    datalake: api.datalake,
     basePath: api.basePath,
     // Event bus and write lock: requests to a model are reported, and refused
     // while the host suspends writes (ZN 2.83+ / 2.84+)

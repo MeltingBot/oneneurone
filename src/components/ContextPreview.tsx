@@ -22,6 +22,8 @@ interface ContextPreviewProps {
   tokenTotal?: number;
   /** Requests the task will send, when more than one */
   requests?: number;
+  /** Shown whatever the pseudonymization (e.g. the DataLake's rows go as they are) */
+  notice?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -33,6 +35,7 @@ export function ContextPreview({
   sanitizationWarning,
   tokenTotal,
   requests,
+  notice,
   onConfirm,
   onCancel,
 }: ContextPreviewProps) {
@@ -105,6 +108,12 @@ export function ContextPreview({
         {shouldSanitize && sanitizationWarning && (
           <div className="px-4 py-2 border-b border-border-default text-xs text-warning">
             {sanitizationWarning}
+          </div>
+        )}
+
+        {notice && (
+          <div className="px-4 py-2 border-b border-border-default text-xs text-warning" data-testid="context-preview-notice">
+            {notice}
           </div>
         )}
 

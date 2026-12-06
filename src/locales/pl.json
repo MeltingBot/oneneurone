@@ -136,6 +136,7 @@
   "sanitization_redact": "Usuwanie (nazwy zastapione przez [USUNIETO])",
   "sanitization_hint": "Zastepuje nazwy i dane osobowe pseudonimami przed wyslaniem. LLM pracuje na zanonimizowanych danych; odpowiedzi sa deanonimizowane lokalnie.",
   "sanitization_active": "Pseudonimizowane",
+  "preview_datalake_clear": "Wiersze DataLake odczytane przez narzędzia są wysyłane do modelu bez zmian, bez pseudonimizacji.",
   "sanitization_gliner_hint": "Lokalny GLiNER jest wylaczony: dla tego dokumentu pseudonimizowane sa tylko e-maile, telefony, IBAN i encje juz obecne w grafie. Wlacz GLiNER w ustawieniach, aby objac takze nowe nazwiska.",
   "provider_ollama": "Ollama (lokalny)",
   "provider_lmstudio": "LM Studio (lokalny)",

@@ -87,6 +87,8 @@ export async function initOneNeurone(): Promise<void> {
     filterOutcome: (_pluginAPI as any).filterOutcome,
     // ZNQuery evaluation for the graph tools (ZN `features.queryEngine`)
     query: (_pluginAPI as any).query,
+    // DataLake reads for the discussion's tools (ZN with NeuroneDB, `features.datalake`)
+    datalake: (_pluginAPI as any).datalake,
     basePath: (_pluginAPI as any).basePath,
     // The raw API cannot emit for a plugin: use the bus directly, under our prefix
     events: { emit: (type, dossierId, meta, entityId) => _emitFromPlugin('oneneurone', type, dossierId, meta, entityId) },

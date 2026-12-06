@@ -7,27 +7,37 @@
 // a network.
 
 import type { ToolSession } from './session.ts';
-import type { QueryEngine, ToolName } from './tools.ts';
+import type { QueryEngine, ToolDescriptions, ToolName } from './tools.ts';
 import { TOOL_NAMES, runTool, toolDefinitions } from './tools.ts';
+import type { LakeAccess, LakeToolName } from './lakeTools.ts';
+import { isLakeTool, lakeToolDefinitions, runLakeTool } from './lakeTools.ts';
 import type { ToolSpec, ToolTurnMessage, ToolTurnResult, ToolCall } from '../toolProtocol.ts';
 import { promptChars } from '../toolProtocol.ts';
 
 // ─── Routing ───────────────────────────────────────────────
 
-export const CATEGORIES = ['entite', 'liaison', 'ensemble', 'temporel', 'comptage', 'synthese', 'hors_perimetre'] as const;
+export const CATEGORIES = ['entite', 'liaison', 'ensemble', 'temporel', 'comptage', 'datalake', 'synthese', 'hors_perimetre'] as const;
 export type Category = typeof CATEGORIES[number];
 
+/** A graph tool, or a DataLake tool (lake_…) */
+export type AnyToolName = ToolName | LakeToolName;
+
 /** Tools of each category, by priority. Synthesis and out-of-scope take no tools. */
-export const CATEGORY_TOOLS: Record<Category, ToolName[]> = {
+export const CATEGORY_TOOLS: Record<Category, AnyToolName[]> = {
   entite: ['find', 'get', 'links', 'neighborhood', 'timeline', 'compare'],
   liaison: ['find', 'compare', 'path', 'intermediaries', 'get'],
   ensemble: ['select', 'filter', 'combine', 'rank', 'intermediaries', 'get', 'stats', 'expand'],
   temporel: ['timeline', 'links', 'select', 'stats'],
   comptage: ['select', 'filter', 'stats'],
+  // Only when the dossier has a DataLake ready (LoopInput.lake)
+  datalake: ['lake_search', 'lake_get', 'lake_contacts', 'lake_links', 'lake_activity', 'lake_query'],
   synthese: [],
   hors_perimetre: [],
 };
-const TOOL_CATEGORIES = CATEGORIES.filter((c) => CATEGORY_TOOLS[c].length > 0);
+/** Categories request_tools can add: datalake only with a DataLake */
+function toolCategories(lake: boolean): Category[] {
+  return CATEGORIES.filter((c) => CATEGORY_TOOLS[c].length > 0 && (lake || c !== 'datalake'));
+}
 
 export interface Route { primary: Category; secondary?: Category | null }
 
@@ -54,23 +64,25 @@ const REQUEST_TOOLS = 'request_tools';
 
 /** Search and card: useful to nearly every question, always exposed */
 const CORE_TOOLS: ToolName[] = ['find', 'get'];
+/** With a DataLake: its search too, so a name only the DataLake holds is found on any route */
+const CORE_LAKE_TOOLS: LakeToolName[] = ['lake_search'];
 
 /** Tools exposed for a route: the primary category's, then the secondary's by priority, under the cap */
-export function exposedTools(route: Route): ToolName[] {
-  const out: ToolName[] = [...CORE_TOOLS];
+export function exposedTools(route: Route, lake = false): AnyToolName[] {
+  const out: AnyToolName[] = [...CORE_TOOLS, ...(lake ? CORE_LAKE_TOOLS : [])];
   const room = MAX_EXPOSED_TOOLS - 1; // request_tools takes one place
   for (const t of CATEGORY_TOOLS[route.primary]) if (!out.includes(t) && out.length < room) out.push(t);
   if (route.secondary) for (const t of CATEGORY_TOOLS[route.secondary]) if (!out.includes(t) && out.length < room) out.push(t);
   return out;
 }
 
-function requestToolsSpec(description: string): ToolSpec {
+function requestToolsSpec(description: string, categories: Category[]): ToolSpec {
   return {
     name: REQUEST_TOOLS,
     description,
     parameters: {
       type: 'object',
-      properties: { category: { type: 'string', enum: [...TOOL_CATEGORIES] } },
+      properties: { category: { type: 'string', enum: [...categories] } },
       required: ['category'],
       additionalProperties: false,
     },
@@ -103,22 +115,23 @@ export function renderState(session: ToolSession, state: ConversationState): str
   }
   const cited = new Set<string>();
   for (const ex of state.exchanges) for (const c of ex.cited) cited.add(c);
-  const objects = [...cited].filter((c) => c.startsWith('e')).slice(-15);
+  // Graph elements and DataLake rows
+  const isObject = (c: string) => c.startsWith('e') || c.startsWith('d');
+  const objects = [...cited].filter(isObject).slice(-15);
   if (objects.length > 0) {
     lines.push('Objets cités :');
     for (const ref of objects) {
-      const uuid = session.uuid(ref);
-      if (uuid) lines.push(`- ${ref} ${session.label(uuid)}`);
+      if (session.uuid(ref)) lines.push(`- ${ref} ${session.refLabel(ref)}`.trimEnd());
     }
   }
   if (state.exchanges.length > 0) {
     // Most recent last: a follow-up ("et ses liens ?") refers to the last subject
     lines.push('Échanges précédents (le dernier en bas) :');
-    const named = (ref: string) => { const u = session.uuid(ref); return u ? `${session.label(u)} (${ref})` : ref; };
+    const named = (ref: string) => { const l = session.refLabel(ref); return l ? `${l} (${ref})` : ref; };
     const recent = state.exchanges.slice(-6);
     recent.forEach((ex, i) => {
       lines.push(`${i + 1}. Question : ${ex.question.slice(0, 160)}`);
-      const subject = (ex.focus?.length ? ex.focus : ex.cited.filter((c) => c.startsWith('e'))).slice(0, 3);
+      const subject = (ex.focus?.length ? ex.focus : ex.cited.filter(isObject)).slice(0, 3);
       if (subject.length > 0) lines.push(`   Sujet : ${subject.map(named).join(', ')}`);
       if (ex.answer) lines.push(`   Réponse : ${ex.answer}`);
     });
@@ -132,7 +145,7 @@ export interface LoopPrompts {
   /** System prompt of the tool mode (sent as is: pseudonymize any dossier data in it beforehand) */
   system: string;
   /** Tool descriptions (prompts/graph-tools.md), `conventions` included */
-  descriptions: Partial<Record<ToolName | 'where' | 'conventions', string>>;
+  descriptions: ToolDescriptions;
   /** Description of request_tools */
   requestTools: string;
   /** Asks the model to conclude (call limit reached) */
@@ -169,7 +182,8 @@ export interface Step {
   ms: number;
 }
 
-export interface CitedRef { ref: string; uuid: string; kind: 'e' | 'l' | 'v' | 's' }
+/** uuid: a graph id, a DataLake row id (d, k), or the set's own id (s) */
+export interface CitedRef { ref: string; uuid: string; kind: 'e' | 'l' | 'v' | 's' | 'd' | 'k' }
 
 export interface LoopResult {
   kind: 'answer' | 'failure';
@@ -194,6 +208,8 @@ export interface LoopInput {
   prompts: LoopPrompts;
   deps: LoopDeps;
   queryEngine?: QueryEngine | null;
+  /** The dossier's DataLake when it is ready: its tools and category are offered */
+  lake?: LakeAccess | null;
   privacy?: Privacy | null;
   /** Deterministic dossier card for the synthesis route */
   dossierCard?: () => string;
@@ -207,11 +223,11 @@ export interface LoopInput {
   now?: () => number;
 }
 
-const REF_RE = /\b([elvs])(\d{1,5})\b/g;
+const REF_RE = /\b([elvsdk])(\d{1,5})\b/g;
 
 /** Short ids appearing as JSON string values in a tool result */
 function refsInResult(json: string, into: Set<string>): void {
-  for (const m of json.matchAll(/"([elvs]\d{1,5})"/g)) into.add(m[1]!);
+  for (const m of json.matchAll(/"([elvsdk]\d{1,5})"/g)) into.add(m[1]!);
 }
 
 function callKey(call: ToolCall): string {
@@ -256,7 +272,11 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
 
   // ── Routing ──
   let t0 = now();
+  const lake = input.lake ?? null;
   let route = parseRoute(await deps.route(question, sanitize(stateText)));
+  // No DataLake: its category means nothing here
+  if (!lake && route.primary === 'datalake') route = { primary: route.secondary ?? 'entite', secondary: null };
+  if (!lake && route.secondary === 'datalake') route = { primary: route.primary, secondary: null };
   // A question naming an element of the dossier is about that element, not a
   // synthesis: small models misroute it there and answer from the card alone
   if ((route.primary === 'synthese' || route.primary === 'hors_perimetre')
@@ -270,7 +290,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   });
 
 
-  const conventions = prompts.descriptions.conventions ?? '';
+  const conventions = [prompts.descriptions.conventions, lake && prompts.descriptions.datalake].filter(Boolean).join('\n\n');
   // Only the parts carrying dossier data are pseudonymized: the instructions
   // are ours (and their examples must not be rewritten into pseudonyms)
   // Landmarks computed by the code (types, frequent links, most linked
@@ -312,14 +332,18 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   }
 
   // ── Tool loop ──
-  let exposed = exposedTools(route);
+  let exposed = exposedTools(route, !!lake);
   let requestUsed = false;
   const called = new Set<string>();
+  const categories = toolCategories(!!lake);
   const specs = (): ToolSpec[] => [
-    ...toolDefinitions(exposed, prompts.descriptions, { where: !!input.queryEngine }).map((d) => ({
+    ...[
+      ...toolDefinitions(exposed.filter((t): t is ToolName => !isLakeTool(t)), prompts.descriptions, { where: !!input.queryEngine }),
+      ...(lake ? lakeToolDefinitions(exposed, prompts.descriptions) : []),
+    ].map((d) => ({
       name: d.name, description: d.description, parameters: d.parameters as unknown as Record<string, unknown>,
     })),
-    requestToolsSpec(prompts.requestTools),
+    requestToolsSpec(prompts.requestTools, categories),
   ];
   const messages: ToolTurnMessage[] = [
     { role: 'system', content: system, cache: true },
@@ -366,7 +390,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
       const t1 = now();
       // The provider gets its call back as written; it runs as meant
       const call = callAsMeant(raw);
-      const out = executeCall(call);
+      const out = await executeCall(call);
       const content = sanitize(JSON.stringify(out));
       const isError = 'error' in out;
       if (!isError) refsInResult(content, seenRefs);
@@ -386,13 +410,13 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     }
   }
 
-  function executeCall(call: ToolCall): Record<string, unknown> {
+  async function executeCall(call: ToolCall): Promise<Record<string, unknown>> {
     if (call.arguments === null) {
       return { error: 'invalid_json', message: 'Arguments illisibles : envoyez un objet JSON valide.', received: call.rawArguments.slice(0, 200) };
     }
     if (call.name === REQUEST_TOOLS) return requestTools(call.arguments);
-    if (!exposed.includes(call.name as ToolName)) {
-      const known = (TOOL_NAMES as readonly string[]).includes(call.name);
+    if (!exposed.includes(call.name as AnyToolName)) {
+      const known = (TOOL_NAMES as readonly string[]).includes(call.name) || (!!lake && isLakeTool(call.name));
       return known
         ? { error: 'tool_not_exposed', message: `Outil « ${call.name} » non disponible pour cette question : utilisez request_tools.` }
         : { error: 'unknown_tool', message: `Outil inconnu « ${call.name} ».`, tools: [...exposed, REQUEST_TOOLS] };
@@ -403,13 +427,18 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
     }
     seenCalls.add(key);
     called.add(call.name);
-    const out = runTool(call.name, call.arguments, { session, queryEngine: input.queryEngine });
+    const out = lake && isLakeTool(call.name)
+      // Pseudonyms the model wrote are read as the real text in the DataLake
+      ? await runLakeTool(call.name, call.arguments, { session, lake, decode: privacy ? (t) => privacy.desanitize(t) : undefined })
+      : runTool(call.name, call.arguments, { session, queryEngine: input.queryEngine });
     // The element the call was about: the subject of this exchange
     if (!('error' in out)) {
       const subject = call.name === 'get' || call.name === 'neighborhood' ? out.id ?? out.of
         : call.name === 'path' ? (out.path as any[] | undefined)?.[0]?.id
-          : undefined;
-      if (typeof subject === 'string' && !focus.includes(subject)) focus.push(subject);
+          : call.name === 'lake_get' ? out.id
+            : call.name === 'lake_contacts' || call.name === 'lake_activity' ? (out.of as { id?: string } | undefined)?.id
+              : undefined;
+      if (typeof subject === 'string' && /^[ed]\d+$/.test(subject) && !focus.includes(subject)) focus.push(subject);
     }
     return out;
   }
@@ -417,8 +446,8 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   /** Adds a category's tools once per question, dropping uncalled ones over the cap */
   function requestTools(args: Record<string, unknown>): Record<string, unknown> {
     const category = String(args.category ?? '');
-    if (!(TOOL_CATEGORIES as readonly string[]).includes(category)) {
-      return { error: 'invalid_arguments', message: `category vaut ${TOOL_CATEGORIES.join(', ')}.` };
+    if (!(categories as readonly string[]).includes(category)) {
+      return { error: 'invalid_arguments', message: `category vaut ${categories.join(', ')}.` };
     }
     if (requestUsed) return { error: 'already_used', message: 'request_tools ne sert qu\'une fois par question.' };
     requestUsed = true;

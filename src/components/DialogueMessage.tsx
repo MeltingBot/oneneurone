@@ -119,14 +119,23 @@ function renderInline(
 
       if (elementId && onEntityClick) {
         nodes.push(
-          <button
+          // A span, not a button: copied with the text and pasted elsewhere, the name stays (an editor drops buttons)
+          <span
             key={match.index}
+            role="button"
+            tabIndex={0}
             onClick={() => onEntityClick(elementId, boldGroup)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onEntityClick(elementId, boldGroup);
+              }
+            }}
             className="font-medium text-accent hover:underline cursor-pointer"
             title={elementId.startsWith(LAKE_LINK_PREFIX) ? `Voir ${boldGroup} dans le DataLake` : `Voir ${boldGroup} dans le graphe`}
           >
             {boldGroup}
-          </button>,
+          </span>,
         );
       } else {
         nodes.push(<strong key={match.index}>{boldGroup}</strong>);

@@ -66,7 +66,8 @@ export interface LakeReads {
   search(text: string, o?: { limit?: number; in?: 'elements' | 'links' }): Promise<{ hits: Array<LakeElementRow | LakeLinkRow>; next: string | null }>;
   get(ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts(id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
-  query(text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  /** `build` (contract 9): the indexes it lacks built first, as ZN's query panel builds them; ignored before */
+  query(text: string, o?: { limit?: number; build?: boolean }): Promise<LakeQueryResult>;
   /** Contract 8 */
   linksAmong?(ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
 }
@@ -95,7 +96,7 @@ export interface LakeAPI {
     Promise<{ hits: Array<LakeElementRow | LakeLinkRow>; next: string | null }>;
   get?(dossierId: string, ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts?(dossierId: string, id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
-  query?(dossierId: string, text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  query?(dossierId: string, text: string, o?: { limit?: number; build?: boolean }): Promise<LakeQueryResult>;
   /** Contract 7 */
   referentials?(dossierId: string): Promise<Array<{ id: string; name: string; elements: number; links: number }>>;
   referential?(dossierId: string, referentialId: string): LakeReads;
@@ -704,7 +705,8 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     const limit = (a.limit as number | undefined) ?? 20;
     const text = decoded(ctx, String(a.query));
     const { done, failed } = await onEach(ctx, lakesFor(ctx, a.lake), async (lake) => {
-      const res = await lake.reads.query(text, { limit });
+      // The indexes it lacks built by ZN (contract 9), as its query panel would: a count answered, not refused
+      const res = await lake.reads.query(text, { limit, build: true });
       if (res.status !== 'done') return { lake, refusal: queryRefusal(res) };
       if (res.kind === 'elements') {
         // total: the rows matching; rows: those of the page read, one entry per site

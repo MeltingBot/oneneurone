@@ -113,8 +113,8 @@ Exemple : {"id": "d4", "buckets": 12}
 
 ## lake_query
 
-Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Seuls les index existants servent : une requête qui en demande un autre est refusée, avec la raison. Renvoie total (toutes les lignes qui répondent) et une page de lignes (read), regroupées par site (shown entrées). Pour une distance à un point, utilisez lake_near.
-Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
+Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Les index qui manquent sont construits par ZeroNeurone, comme le fait le panneau (quelques secondes sur un gros DataLake) ; une requête que seule une lecture complète servirait est refusée, avec la raison. Renvoie total (toutes les lignes qui répondent) et une page de lignes (read), regroupées par site (shown entrées). Pour compter des lignes (« combien de… »), c'est l'outil : total est le compte exact, lake_search n'en donne pas. Pour une distance à un point, utilisez lake_near.
+Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "operateur = \"FREE MOBILE\" AND NOT departement IN (\"971\", \"972\", \"973\", \"974\", \"976\")", "limit": 1} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
 
 ## where
 

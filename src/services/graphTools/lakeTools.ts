@@ -70,7 +70,23 @@ export interface LakeReads {
   query(text: string, o?: { limit?: number; build?: boolean }): Promise<LakeQueryResult>;
   /** Contract 8 */
   linksAmong?(ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+  /** Contract 11: elements per value of a field (those a query finds, or all), through the indexes */
+  groupBy?(field: string, o?: { query?: string; order?: 'desc' | 'asc'; limit?: number }): Promise<LakeGroupsResult>;
+  /** Contract 11: links per element at one end, with its label */
+  linkEnds?(o: { end: 'from' | 'to'; type?: string; order?: 'desc' | 'asc'; limit?: number }): Promise<LakeEndsResult>;
 }
+
+/** ZN's `DataLakeGroupsResult` (contract 11) */
+export type LakeGroupsResult =
+  | { status: 'done'; groups: Array<{ value: string | number | boolean | null; count: number }>; distinct: number; total: number; tied: number; tiesMore: boolean }
+  | { status: 'tooMany'; distinct: number }
+  | { status: 'links' }
+  | Exclude<LakeQueryResult, { status: 'done' }>;
+
+/** ZN's `DataLakeEndsResult` (contract 11) */
+export type LakeEndsResult =
+  | { status: 'done'; groups: Array<{ id: string; label: string | null; count: number }>; distinct: number; total: number; tied: number; tiesMore: boolean }
+  | { status: 'tooMany'; distinct: number };
 
 /** The rows to work on in the DataLake shown (ZN's `DataLakeScope`, contract 8) */
 export interface LakeScope {
@@ -104,6 +120,9 @@ export interface LakeAPI {
   show?(dossierId: string, target: { element: string; referential?: string | null }): Promise<boolean>;
   /** Contract 8 */
   linksAmong?(dossierId: string, ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+  /** Contract 11 */
+  groupBy?(dossierId: string, field: string, o?: { query?: string; order?: 'desc' | 'asc'; limit?: number }): Promise<LakeGroupsResult>;
+  linkEnds?(dossierId: string, o: { end: 'from' | 'to'; type?: string; order?: 'desc' | 'asc'; limit?: number }): Promise<LakeEndsResult>;
   scope?(dossierId: string, o: { limit: number }): Promise<LakeScope | null>;
   onScopeChange?(dossierId: string, cb: () => void): () => void;
   /** Contract 10: rows selected in a DataLake on the analyst's click; past 500, the query opened in ZN's query panel */
@@ -137,7 +156,7 @@ export interface LakeAccess {
 
 // ─── Definitions ───────────────────────────────────────────
 
-export const LAKE_TOOL_NAMES = ['lake_search', 'lake_get', 'lake_near', 'lake_contacts', 'lake_links', 'lake_query', 'lake_activity'] as const;
+export const LAKE_TOOL_NAMES = ['lake_search', 'lake_get', 'lake_near', 'lake_contacts', 'lake_links', 'lake_query', 'lake_group', 'lake_activity'] as const;
 export type LakeToolName = typeof LAKE_TOOL_NAMES[number];
 
 export function isLakeTool(name: string): name is LakeToolName {
@@ -167,8 +186,22 @@ export const LAKE_TOOL_SCHEMAS: Record<LakeToolName, JsonSchema> = {
     required: ['a', 'b'], additionalProperties: false,
   },
   lake_query: { type: 'object', properties: { query: S, lake: S, limit: int(1, 50) }, required: ['query'], additionalProperties: false },
+  lake_group: {
+    type: 'object',
+    properties: {
+      field: S, query: S, end: { type: 'string', enum: ['from', 'to'] }, type: S,
+      order: { type: 'string', enum: ['most', 'fewest'] }, lake: S, limit: int(1, 50),
+    },
+    additionalProperties: false,
+  },
   lake_activity: { type: 'object', properties: { id: S, from: S, to: S, buckets: int(2, 24) }, required: ['id'], additionalProperties: false },
 };
+
+/** Whether a DataLake tool can run on these DataLakes: lake_group needs one that groups (contract 11) */
+export function lakeToolAvailable(name: string, lake: LakeAccess): boolean {
+  if (name !== 'lake_group') return true;
+  return lake.lakes.some((l) => typeof l.reads.groupBy === 'function' && typeof l.reads.linkEnds === 'function');
+}
 
 export interface LakeToolDefinition {
   name: LakeToolName;
@@ -563,6 +596,13 @@ function queryRefusal(res: Exclude<LakeQueryResult, { status: 'done' }>): Record
 
 // ─── Tools ─────────────────────────────────────────────────
 
+/** Why a grouping is not answered, as the model reads it */
+function groupRefusal(res: Exclude<LakeGroupsResult, { status: 'done' }> | Exclude<LakeEndsResult, { status: 'done' }>): Record<string, unknown> {
+  if (res.status === 'tooMany') return { error: 'group_too_many', message: `Trop de valeurs distinctes pour un regroupement (${res.distinct} au moins) : un identifiant ?`, hint: 'regroupez par un autre champ' };
+  if (res.status === 'links') return { error: 'group_links', message: 'La requête porte sur des liens : field regroupe des éléments.', hint: 'pour compter des liens par élément, utilisez end (et type)' };
+  return queryRefusal(res);
+}
+
 const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResult>> = {
   async lake_search(a, ctx) {
     const where = (a.in as 'elements' | 'links' | undefined) ?? 'elements';
@@ -730,6 +770,49 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     const answers = done.flatMap((d) => d.value.answer ? [d.value.answer] : []);
     const refusals = done.flatMap((d) => d.value.refusal ? [{ ...d.value.refusal, lake: lakeTag(ctx, d.value.lake) }] : []);
     // None answered: the refusal, as one DataLake gives it
+    if (answers.length === 0) return compact({ ...refusals[0]!, others: refusals.length > 1 ? refusals.slice(1) : undefined, failed });
+    if (answers.length === 1 && refusals.length === 0) return compact({ ...answers[0]!, failed });
+    return compact({ results: answers, not_answered: refusals, failed });
+  },
+
+  async lake_group(a, ctx) {
+    const limit = (a.limit as number | undefined) ?? 10;
+    const order = a.order === 'fewest' ? 'asc' as const : 'desc' as const;
+    const field = typeof a.field === 'string' && a.field.trim() !== '' ? decoded(ctx, a.field.trim()) : null;
+    const end = a.end === 'from' || a.end === 'to' ? a.end : null;
+    if ((field === null) === (end === null)) {
+      return { error: 'group_args', message: 'Donnez field (éléments par valeur d\'un champ) ou end (liens par élément), l\'un des deux.' };
+    }
+    const lakes = lakesFor(ctx, a.lake).filter((l) => typeof l.reads.groupBy === 'function' && typeof l.reads.linkEnds === 'function');
+    if (lakes.length === 0) return { error: 'group_unsupported', message: 'Ce ZeroNeurone ne compte pas par valeur sur le DataLake.' };
+    const { done, failed } = await onEach(ctx, lakes, async (lake) => {
+      if (field !== null) {
+        const query = typeof a.query === 'string' && a.query.trim() !== '' ? decoded(ctx, a.query) : undefined;
+        const res = await lake.reads.groupBy!(field, { ...(query && { query }), order, limit });
+        if (res.status !== 'done') return { lake, refusal: groupRefusal(res) };
+        return {
+          lake,
+          answer: compact({
+            lake: lakeTag(ctx, lake), field, order: a.order === 'fewest' ? 'fewest' : 'most', groups: res.groups.map((g) => ({ value: g.value, count: g.count })),
+            distinct_values: res.distinct, counted: res.total, tied_with_first: res.tied, more_tied: res.tiesMore || undefined,
+          }),
+        };
+      }
+      const type = typeof a.type === 'string' && a.type.trim() !== '' ? decoded(ctx, a.type.trim()) : undefined;
+      const res = await lake.reads.linkEnds!({ end: end!, ...(type && { type }), order, limit });
+      if (res.status !== 'done') return { lake, refusal: groupRefusal(res) };
+      return {
+        lake,
+        answer: compact({
+          lake: lakeTag(ctx, lake), end, type, order: a.order === 'fewest' ? 'fewest' : 'most',
+          elements: res.groups.map((g) => ({ ...rowRef(ctx, lake, g.id, g.label ?? ''), links: g.count })),
+          elements_with_links: res.distinct, links_counted: res.total, tied_with_first: res.tied, more_tied: res.tiesMore || undefined,
+          note: order === 'asc' ? 'un élément sans aucun lien de ce côté n\'est pas compté' : undefined,
+        }),
+      };
+    });
+    const answers = done.flatMap((d) => d.value.answer ? [d.value.answer] : []);
+    const refusals = done.flatMap((d) => d.value.refusal ? [{ ...d.value.refusal, lake: lakeTag(ctx, d.value.lake) }] : []);
     if (answers.length === 0) return compact({ ...refusals[0]!, others: refusals.length > 1 ? refusals.slice(1) : undefined, failed });
     if (answers.length === 1 && refusals.length === 0) return compact({ ...answers[0]!, failed });
     return compact({ results: answers, not_answered: refusals, failed });

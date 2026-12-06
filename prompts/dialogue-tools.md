@@ -34,6 +34,7 @@ DataLakes : le dossier a aussi des DataLakes, des lignes nombreuses (communicati
 - Un nom ou un numéro que find ne trouve pas : lake_search. Un élément du graphe copié d'un DataLake (in_graph) se lit aussi avec les outils lake_.
 - Qui un élément contacte : lake_contacts. Les échanges entre deux éléments : lake_links. Quand il est actif : lake_activity.
 - Ce qui se trouve autour d'un lieu : lake_near. Trouve d'abord le lieu (find, lake_search), puis lis-le (get, ou lake_get pour une ligne de DataLake) : sa position y figure ; find et lake_search ne la donnent pas. Un lieu public (commune, adresse connue) que son nom ne trouve pas : les lignes portent souvent son code postal ou son code commune plutôt que son nom ; cherche-les avec lake_search ou lake_query (les champs cherchés dépendent de l'import), et prends la position d'une ligne trouvée comme centre. Exception à la règle sur tes connaissances générales : tu peux donner toi-même ces codes, ou à défaut les coordonnées approximatives du lieu à lake_near ; dis-le dans la réponse (« coordonnées approximatives de Glénay ») avec le centre utilisé, et ne présente pas les distances comme exactes.
+- Un classement (« quelle commune a le plus d'élus », « l'opérateur le moins présent ») : lake_group, par valeur d'un champ (field) ou par nombre de liens d'un élément (end).
 - Une requête refusée (index absent, lecture complète) : passe par lake_search, ou dis à l'analyste qu'il peut la lancer depuis le panneau Requête.
 - Cite les lignes du DataLake comme les éléments du graphe : <nom> (d4).
 

@@ -10,7 +10,7 @@ import type { ToolSession } from './session.ts';
 import type { QueryEngine, ToolDescriptions, ToolName } from './tools.ts';
 import { TOOL_NAMES, runTool, toolDefinitions } from './tools.ts';
 import type { LakeAccess, LakeToolName } from './lakeTools.ts';
-import { isLakeTool, lakeToolDefinitions, runLakeTool } from './lakeTools.ts';
+import { isLakeTool, lakeToolAvailable, lakeToolDefinitions, runLakeTool } from './lakeTools.ts';
 import type { ToolSpec, ToolTurnMessage, ToolTurnResult, ToolCall } from '../toolProtocol.ts';
 import { promptChars } from '../toolProtocol.ts';
 
@@ -31,7 +31,7 @@ export const CATEGORY_TOOLS: Record<Category, AnyToolName[]> = {
   comptage: ['select', 'filter', 'stats'],
   // Only when the dossier has a DataLake ready (LoopInput.lake)
   // lake_search is always exposed with a DataLake (CORE_LAKE_TOOLS)
-  datalake: ['lake_get', 'lake_near', 'lake_contacts', 'lake_links', 'lake_query', 'lake_activity'],
+  datalake: ['lake_get', 'lake_near', 'lake_contacts', 'lake_links', 'lake_query', 'lake_group', 'lake_activity'],
   synthese: [],
   hors_perimetre: [],
 };
@@ -340,7 +340,7 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   const specs = (): ToolSpec[] => [
     ...[
       ...toolDefinitions(exposed.filter((t): t is ToolName => !isLakeTool(t)), prompts.descriptions, { where: !!input.queryEngine }),
-      ...(lake ? lakeToolDefinitions(exposed, prompts.descriptions) : []),
+      ...(lake ? lakeToolDefinitions(exposed.filter((t) => lakeToolAvailable(t, lake)), prompts.descriptions) : []),
     ].map((d) => ({
       name: d.name, description: d.description, parameters: d.parameters as unknown as Record<string, unknown>,
     })),

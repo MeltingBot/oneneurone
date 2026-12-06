@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.8-blue" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.7.0-blue" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-3178C6" />
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB" />
   <img alt="License" src="https://img.shields.io/badge/license-EUPL--1.2-blue" />
@@ -36,7 +36,9 @@
 | 2 | **Multi-provider** | Ollama, LM Studio, Anthropic, OpenAI, Mistral, navigateur (WebLLM), endpoint custom |
 | 3 | **Rapports** | Generation de brouillons selon 5 registres (judiciaire, renseignement, corporate, journalistique, CERT) + modeles personnalises de l'analyste. Consignes libres par generation, regeneration par section |
 | 4 | **Impulsions** | Detection de patterns, lacunes, anomalies — algorithmique + IA. Persistance, interrogation contextuelle |
-| 5 | **Analyse croisee** | Correspondances inter-enquetes : labels similaires, proprietes partagees, patterns structurels. Historique d'analyses |
+| 5 | **Analyse croisee** | Correspondances inter-enquetes : memes entites probables ou possibles (identifiants partages : e-mail, telephone, IBAN, IP...), homonymes possibles, signal de voisins communs, patterns structurels. Observations de l'IA verifiees. Historique d'analyses |
+| 6 | **Coherence** | Doublons, contradictions, anomalies temporelles et de format |
+| — | **Grands dossiers** | Au-dela de la fenetre du modele : dialogue par outils (recherche, fiche, voisins, chronologie, chemins...), impulsions et rapports a partir de signaux calcules sur tout le dossier, sans contexte coupe |
 
 ## Modes de deploiement
 
@@ -47,7 +49,7 @@ OneNeurone fonctionne en **deux modes** :
 | **Workspace** | Developpement dans le monorepo | `npm run dev` |
 | **Plugin externe** | Fichier unique depose dans `dist/plugins/` de ZN | `npm run build:plugin` |
 
-Le mode plugin produit un seul fichier `oneneurone.js` (~2.1 MB) avec tous les assets inlines (logo en base64). React/ReactDOM sont externalises (fournis par ZN via `globalThis`).
+Le mode plugin produit un fichier `oneneurone.js` (~17 MB) avec les assets et le worker inlines (logo en base64). React/ReactDOM sont externalises (fournis par ZN via `globalThis`).
 
 ## Architecture
 
@@ -94,7 +96,7 @@ En mode plugin externe, les imports directs de ZN ne sont pas possibles (blob UR
 | LLM | `fetch` natif (API compatible OpenAI) |
 | Streaming | `ReadableStream` (SSE) |
 | State | Zustand (store independant, lit les stores ZN) |
-| Stockage | Dexie.js (base `oneneurone`, 8 tables) |
+| Stockage | Dexie.js (base `oneneurone`, 9 tables) |
 | i18n | Namespace `neurone.*`, 11 langues |
 | UI | Tailwind CSS v4, Lucide React |
 
@@ -142,23 +144,23 @@ Pour Ollama, `num_ctx` est dimensionne via l'API native `/api/chat` sur la taill
 ```
 oneneurone/
   src/
-    components/      # 21 composants React
-    services/        # 8 services (synapse, context, extraction, analyse, rapports...)
+    components/      # 28 composants React
+    services/        # 25 services (synapse, context, extraction, analyse, rapports, outils...)
     stores/          # neuroneStore.ts (Zustand)
     hooks/           # useNeurone.ts, useTranslation.ts
     types/           # neurone.ts (~280 types)
-    db/              # neuroneDb.ts (Dexie, 8 tables)
+    db/              # neuroneDb.ts (Dexie, 9 tables)
     locales/         # 11 langues (fr, en, es, de, ca, eu, it, pl, pt, ua, nl)
     hostAPI.ts       # Bridge HostAPI (mode plugin externe)
     plugin.ts        # Entree workspace : imports directs ZN
     plugin-external.ts # Entree plugin : register(api) via HostAPI
     plugin-slots.ts  # Enregistrement slots (partage entre les 2 modes)
     main.tsx         # Bootstrap workspace : encapsule ZN
-  prompts/           # 35 templates Markdown (pas dans le TypeScript)
+  prompts/           # 49 templates Markdown (pas dans le TypeScript)
   media/             # Assets (logo 1000px + 256px)
 ```
 
-**~56 fichiers source** | **35 prompts** | **11 langues**
+**~85 fichiers source** | **49 prompts** | **11 langues**
 
 ## Installation
 
@@ -228,6 +230,7 @@ Base de donnees `oneneurone` (independante de ZN) :
 | `coherenceReports` | `id, dossierId, analyzedAt` | Rapports de coherence |
 | `reportTemplates` | `id, updatedAt` | Modeles de rapport personnalises |
 | `dialoguePrefs` | `dossierId` | Instructions persistantes du dialogue |
+| `documentRefs` | `[dossierId+sourceKey], dossierId` | References de documents donnees par l'analyste (provenance) |
 
 ## Raccourcis clavier
 

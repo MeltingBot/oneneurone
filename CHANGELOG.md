@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publie
+## 1.7.0 — 2026-12-06
 
 - OneNeurone est distribue sous la licence EUPL-1.2 (fichier `LICENSE`).
 

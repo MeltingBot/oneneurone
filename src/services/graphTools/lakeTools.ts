@@ -777,6 +777,10 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
         answer: compact({
           lake: lakeTag(ctx, lake), kind: 'links', total: res.total, shown: res.rows.length, latest_only: res.partial || undefined,
           rows: res.rows.map((r) => linkRow(ctx, lake, r, labels)),
+          // A field the links lack finds nothing, silently: the usual slips told
+          hint: res.total === 0
+            ? 'aucun lien : le type d\'un lien se filtre par label (label = "…" ou CONTAINS), pas par type ; une propriété par son nom exact (lake_links ou lake_get sur un lien les montre)'
+            : undefined,
         }),
       };
     });

@@ -6,6 +6,7 @@ import { useCallback } from 'react';
 import { useTranslation } from '../hooks/useTranslation.ts';
 import { Zap, Search, AlertCircle, Clock, Lightbulb, X, MessageSquare } from 'lucide-react';
 import { getHostAPI } from '../hostAPI.ts';
+import { DOSSIER_LAKE_ID } from '../services/graphTools/lakeTools.ts';
 import type { Impulse, ImpulseType } from '../types/neurone.ts';
 
 const TYPE_ICONS: Record<ImpulseType, typeof Zap> = {
@@ -36,6 +37,13 @@ export function ImpulseCard({ impulse, onDismiss, onAsk }: ImpulseCardProps) {
   const color = TYPE_COLORS[impulse.type];
 
   const navigateToElement = useCallback((label: string) => {
+    // A DataLake row: shown in its DataLake's views
+    const row = impulse.lakeRows?.find((r) => r.label === label);
+    if (row) {
+      void getHostAPI().datalake?.show?.(impulse.dossierId, { element: row.row, referential: row.lake === DOSSIER_LAKE_ID ? null : row.lake })
+        .catch((e: unknown) => console.warn('[OneNeurone] datalake.show', e));
+      return;
+    }
     try {
       const { useSelectionStore, useViewStore, useDossierStore } = getHostAPI().stores;
       const elements = useDossierStore.getState().elements;

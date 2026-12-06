@@ -67,6 +67,18 @@ export interface LakeReads {
   get(ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts(id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
   query(text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  /** Contract 8 */
+  linksAmong?(ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+}
+
+/** The rows to work on in the DataLake shown (ZN's `DataLakeScope`, contract 8) */
+export interface LakeScope {
+  referential: string | null;
+  source: 'picked' | 'shown' | 'all' | 'none';
+  ids: string[];
+  total: number;
+  /** With source none: its views still read, or a referential not attached */
+  reason?: 'reading' | 'unattached';
 }
 
 /** Subset of ZN's `DataLakeAPI` (plugin-api.d.ts) the tools use */
@@ -88,6 +100,11 @@ export interface LakeAPI {
   referentials?(dossierId: string): Promise<Array<{ id: string; name: string; elements: number; links: number }>>;
   referential?(dossierId: string, referentialId: string): LakeReads;
   copyOrigin?(element: { properties: Array<{ key: string; value: unknown }> }): { id: string; referential: string | null } | null;
+  show?(dossierId: string, target: { element: string; referential?: string | null }): Promise<boolean>;
+  /** Contract 8 */
+  linksAmong?(dossierId: string, ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
+  scope?(dossierId: string, o: { limit: number }): Promise<LakeScope | null>;
+  onScopeChange?(dossierId: string, cb: () => void): () => void;
 }
 
 /** Contract of `api.datalake` the tools need on the dossier's own DataLake (get, contacts, query) */
@@ -200,7 +217,7 @@ const errText = (err: unknown) => err instanceof Error ? err.message : String(er
 
 /** Session key of a row: its DataLake, then its id (ids are unique in one DataLake only) */
 const rowKey = (lakeId: string, rowId: string) => `${lakeId}/${rowId}`;
-function splitKey(key: string): { lakeId: string; rowId: string } {
+export function splitKey(key: string): { lakeId: string; rowId: string } {
   const i = key.indexOf('/');
   return { lakeId: key.slice(0, i), rowId: key.slice(i + 1) };
 }
@@ -310,6 +327,57 @@ function elementRow(ctx: LakeContext, lake: LakeSource, row: LakeElementRow, ful
     props(row, out);
   }
   return compact(out);
+}
+
+/** Properties shown per site: common ones, and those that vary with their distinct values */
+const SITE_PROPS = 10;
+const SITE_VALUES = 6;
+const SITE_VALUE_MAX = 80;
+
+/**
+ * Element rows of a list, one entry per site: rows of the same DataLake,
+ * label and place (several operators or systems of one mast) are one entry,
+ * its id the first row's, with how many rows, the properties they share
+ * (common) and, for those that differ, their distinct values (varies). A
+ * row alone keeps its properties. Order: that of the first row of each site.
+ */
+function siteEntries(ctx: LakeContext, items: Array<{ lake: LakeSource; row: LakeElementRow; extra?: Record<string, unknown> }>, limit = Infinity): { entries: Record<string, unknown>[]; sites: number } {
+  const groups = new Map<string, typeof items>();
+  for (const it of items) {
+    const g = it.row.geo;
+    const key = `${it.lake.id}\u0000${it.row.label}\u0000${g ? `${g.lat.toFixed(5)},${g.lng.toFixed(5)}` : ''}`;
+    const list = groups.get(key);
+    if (list) list.push(it);
+    else groups.set(key, [it]);
+  }
+  const value = (v: unknown) => truncateText(valueText(v), SITE_VALUE_MAX);
+  const filled = (v: unknown) => v != null && v !== '';
+  // Short ids are issued for the entries kept only
+  const entries = [...groups.values()].slice(0, limit).map((list) => {
+    const first = list[0]!;
+    const out = elementRow(ctx, first.lake, first.row);
+    // Short ids of the other rows, for their cards (lake_get)
+    const others = list.slice(1, 6).map((x) => ctx.session.lakeShort(rowKey(x.lake.id, x.row.id), x.row.label));
+    const keys = [...new Set(list.flatMap((x) => Object.keys(x.row.properties ?? {})))];
+    const common: Array<[string, string]> = [];
+    const varies: Array<[string, string[]]> = [];
+    for (const k of keys) {
+      const values = [...new Set(list.map((x) => x.row.properties?.[k]).filter(filled).map(value))];
+      if (values.length === 0) continue;
+      if (values.length === 1 && list.every((x) => filled(x.row.properties?.[k]))) common.push([k, values[0]!]);
+      else varies.push([k, values.slice(0, SITE_VALUES)]);
+    }
+    return compact({
+      ...out,
+      in_graph: out.in_graph ?? list.map((x) => inGraph(ctx, x.lake, x.row.id)).find(Boolean),
+      ...first.extra,
+      rows: list.length > 1 ? list.length : undefined,
+      other_ids: others.length > 0 ? others : undefined,
+      [list.length > 1 ? 'common' : 'properties']: common.length > 0 ? Object.fromEntries(common.slice(0, SITE_PROPS)) : undefined,
+      varies: varies.length > 0 ? Object.fromEntries(varies.slice(0, SITE_PROPS)) : undefined,
+    });
+  });
+  return { entries, sites: groups.size };
 }
 
 /** Labels of rows of one DataLake (the ends of links), read at once */
@@ -499,7 +567,8 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       const { hits, next } = await lake.reads.search(text, { limit, in: where });
       const links = hits.filter(isLinkRow);
       const labels = links.length > 0 ? await labelsOf(ctx, lake, links.flatMap((l) => [l.fromId, l.toId])) : new Map<string, string>();
-      return { rows: hits.map((h) => isLinkRow(h) ? linkRow(ctx, lake, h, labels) : elementRow(ctx, lake, h)), more: next != null };
+      const elements = siteEntries(ctx, hits.filter((h): h is LakeElementRow => !isLinkRow(h)).map((row) => ({ lake, row }))).entries;
+      return { rows: [...elements, ...links.map((h) => linkRow(ctx, lake, h, labels))], more: next != null };
     });
     const results = done.flatMap((d) => d.value.rows);
     return compact({
@@ -561,14 +630,17 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     });
     const all = done.flatMap((x) => x.value.within.map((w) => ({ ...w, lake: x.value.lake }))).sort((x, y) => x.dist - y.dist);
     const truncated = done.some((x) => x.value.truncated);
+    // One entry per site (rows of one mast), nearest first
+    const { entries: shown, sites } = siteEntries(ctx, all.map((x) => ({ lake: x.lake, row: x.d, extra: { distance_km: Math.round(x.dist * 100) / 100 } })), limit);
     return compact({
       centre,
       km,
       kind,
       found: truncated ? undefined : all.length,
       found_at_least: truncated ? all.length : undefined,
-      shown: Math.min(limit, all.length),
-      results: all.slice(0, limit).map((x) => compact({ ...elementRow(ctx, x.lake, x.d), distance_km: Math.round(x.dist * 100) / 100 })),
+      sites,
+      shown: shown.length,
+      results: shown,
       failed,
       // Over the rows read, the box gives them in index order: the nearest may be missing
       hint: truncated
@@ -634,7 +706,7 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       const res = await lake.reads.query(text, { limit });
       if (res.status !== 'done') return { lake, refusal: queryRefusal(res) };
       if (res.kind === 'elements') {
-        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: res.rows.map((r) => elementRow(ctx, lake, r)) }) };
+        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: siteEntries(ctx, res.rows.map((row) => ({ lake, row }))).entries }) };
       }
       const labels = await labelsOf(ctx, lake, res.rows.flatMap((l) => [l.fromId, l.toId]));
       return {

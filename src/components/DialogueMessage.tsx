@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from '../hooks/useTranslation.ts';
 import { Copy, Check } from 'lucide-react';
-import type { ConversationMessage } from '../types/neurone.ts';
+import { LAKE_LINK_PREFIX, type ConversationMessage } from '../types/neurone.ts';
 
 interface DialogueMessageProps {
   message: ConversationMessage;
@@ -123,7 +123,7 @@ function renderInline(
             key={match.index}
             onClick={() => onEntityClick(elementId, boldGroup)}
             className="font-medium text-accent hover:underline cursor-pointer"
-            title={`Voir ${boldGroup} dans le graphe`}
+            title={elementId.startsWith(LAKE_LINK_PREFIX) ? `Voir ${boldGroup} dans le DataLake` : `Voir ${boldGroup} dans le graphe`}
           >
             {boldGroup}
           </button>,
@@ -283,6 +283,18 @@ export function DialogueMessage({ message, onEntityClick, onShowElements, showTo
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
 
+  // DataLake rows the answer cites, linked by their label; a graph element of the same label comes first
+  const links = useMemo(() => {
+    if (!message.lakeLinks?.length) return entityMap;
+    const map = new Map<string, string>();
+    for (const l of message.lakeLinks) {
+      const key = l.label.toLowerCase();
+      if (!map.has(key)) map.set(key, `${LAKE_LINK_PREFIX}${l.lake}/${l.row}`);
+    }
+    for (const [k, v] of entityMap ?? []) map.set(k, v);
+    return map;
+  }, [message.lakeLinks, entityMap]);
+
   const handleCopy = async () => {
     await navigator.clipboard.writeText(message.content);
     setCopied(true);
@@ -303,11 +315,11 @@ export function DialogueMessage({ message, onEntityClick, onShowElements, showTo
             <span className="whitespace-pre-wrap">{message.content}</span>
           ) : (
             renderMarkdown(
-              entityLinksEnabled && entityMap
-                ? autoTagEntities(message.content, entityMap)
+              entityLinksEnabled && links
+                ? autoTagEntities(message.content, links)
                 : message.content,
               onEntityClick,
-              entityMap,
+              links,
               entityLinksEnabled,
             )
           )}

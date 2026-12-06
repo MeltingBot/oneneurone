@@ -28,6 +28,8 @@ import {
 } from '../services/extractionService.ts';
 import type { MergeSelection, AcceptEntitySourceOptions, ExtractionSanitizePrep } from '../services/extractionService.ts';
 import type { PassageContext } from '../services/passageService.ts';
+import { useLakeScope, readLakeGraph, lakeExtractionSource, EXTRACTION_LAKE_ROWS } from '../services/lakeScope.ts';
+import type { LakeScope } from '../services/graphTools/lakeTools.ts';
 import { isRemoteEndpoint } from '../services/endpointLocality.ts';
 import { isAbortError, errorMessage } from '../services/providerError.ts';
 import { buildGraphContext } from '../services/contextBuilderService.ts';
@@ -116,14 +118,34 @@ export function ExtractionPanel({ dossierId }: ExtractionPanelProps) {
   // Counter to force re-aggregation after PDF text re-extraction
   const [aggregateVersion, setAggregateVersion] = useState(0);
 
+  // In the DataLake shown: its rows picked or put forward (contract 8) instead of the graph's selection
+  const lakeScope = useLakeScope(dossierId, EXTRACTION_LAKE_ROWS);
+  const [lakePreview, setLakePreview] = useState<{ scope: LakeScope; lakeName: string; source: ExtractionSource } | null>(null);
+  useEffect(() => {
+    if (!lakeScope || extractionSource || lakeScope.ids.length === 0) {
+      setLakePreview(null);
+      return;
+    }
+    let alive = true;
+    readLakeGraph(dossierId, lakeScope, false).then(
+      (g) => { if (alive) setLakePreview({ scope: lakeScope, lakeName: g.lakeName, source: lakeExtractionSource(g) }); },
+      (err: unknown) => {
+        console.warn('[OneNeurone] DataLake rows', err);
+        if (alive) setLakePreview(null);
+      },
+    );
+    return () => { alive = false; };
+  }, [lakeScope, extractionSource, dossierId]);
+
   // Live selection info (when no extraction source is set yet)
-  const selectionPreview = useMemo(() => {
-    if (extractionSource) return null;
+  const graphPreview = useMemo(() => {
+    if (extractionSource || lakeScope) return null;
     const ids = Array.from(selectedElementIds) as string[];
     if (ids.length === 0) return null;
     return aggregateTexts(ids);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedElementIds, extractionSource, aggregateVersion]);
+  }, [selectedElementIds, extractionSource, aggregateVersion, lakeScope]);
+  const selectionPreview = lakeScope ? lakePreview?.source ?? null : graphPreview;
 
   const [showSource, setShowSource] = useState(false);
 
@@ -746,9 +768,19 @@ export function ExtractionPanel({ dossierId }: ExtractionPanelProps) {
             {/* Selection summary */}
             <div className="px-3 py-3 border-b border-border-default">
               <p className="text-xs text-text-secondary mb-2">
-                {selectionPreview.elementIds.length} {t('elements').toLowerCase()} selectionne{selectionPreview.elementIds.length > 1 ? 's' : ''}
-                {selectionPreview.texts.length > 0 && (
-                  <> — {selectionPreview.texts.length} {t('sources')}</>
+                {lakePreview && lakeScope ? (
+                  t('lake_scope_line', {
+                    what: t(`lake_scope_${lakePreview.scope.source}`),
+                    count: lakePreview.scope.ids.length,
+                    total: lakePreview.scope.total,
+                  })
+                ) : (
+                  <>
+                    {selectionPreview.elementIds.length} {t('elements').toLowerCase()} selectionne{selectionPreview.elementIds.length > 1 ? 's' : ''}
+                    {selectionPreview.texts.length > 0 && (
+                      <> — {selectionPreview.texts.length} {t('sources')}</>
+                    )}
+                  </>
                 )}
               </p>
 
@@ -932,7 +964,13 @@ export function ExtractionPanel({ dossierId }: ExtractionPanelProps) {
           >
             <Scan className="w-6 h-6 text-text-tertiary mb-2" />
             <p className="text-sm text-text-tertiary mb-4">
-              {t('extract_selection')}
+              {!lakeScope
+                ? t('extract_selection')
+                : lakeScope.reason
+                ? t(`lake_scope_${lakeScope.reason}`)
+                : lakeScope.source === 'none'
+                ? t('lake_scope_none', { total: lakeScope.total })
+                : t('lake_scope_line', { what: t(`lake_scope_${lakeScope.source}`), count: lakeScope.ids.length, total: lakeScope.total })}
             </p>
 
             {/* File drop zone */}

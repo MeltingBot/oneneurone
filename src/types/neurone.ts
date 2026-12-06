@@ -94,7 +94,19 @@ export interface ConversationMessage {
   showIds?: string[];
   /** Tool mode: how the question was handled (route, native tool calls or JSON fallback, reminder) */
   toolInfo?: { route: string; transport: 'native' | 'json'; nudged?: boolean };
+  /** Tool mode: DataLake rows the answer cites, linked by their label */
+  lakeLinks?: LakeLink[];
 }
+
+/** A DataLake row cited in an answer: its label, its DataLake ('dossier' or a referential's id) and id */
+export interface LakeLink {
+  label: string;
+  lake: string;
+  row: string;
+}
+
+/** Prefix of a DataLake row among the ids of the chat's entity links (`datalake:<lake>/<row>`) */
+export const LAKE_LINK_PREFIX = 'datalake:';
 
 export interface ToolLogEntry {
   tool: string;
@@ -309,6 +321,8 @@ export interface ExtractionSource {
   }[];
   /** Assets whose text could not be read (PDF scanne, extraction echouee). */
   assetsWithoutText?: { elementLabel: string; filename: string; assetId: string }[];
+  /** One text per DataLake row: a name's source is the rows that hold it, never all of them */
+  perRow?: boolean;
 }
 
 /** 'sanitizing' = local GLiNER pre-pass (cloud + sanitization only); 'extracting' = classify + NER call to the LLM. */
@@ -374,6 +388,10 @@ export interface Impulse {
   elementLabels?: string[];
   dismissed: boolean;
   createdAt: Date;
+  /** Impulse of a DataLake's rows: 'dossier' or the referential's id (none: the graph's) */
+  lake?: string;
+  /** Its rows, by label, to show them in the DataLake */
+  lakeRows?: LakeLink[];
 }
 
 // ─── Cross-Analysis (Phase 5) ─────────────────────────────

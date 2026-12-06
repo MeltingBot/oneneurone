@@ -278,6 +278,10 @@ export async function runToolLoop(input: LoopInput): Promise<LoopResult> {
   // No DataLake: its category means nothing here
   if (!lake && route.primary === 'datalake') route = { primary: route.secondary ?? 'entite', secondary: null };
   if (!lake && route.secondary === 'datalake') route = { primary: route.primary, secondary: null };
+  // With a DataLake, a question the router finds outside the graph may be on what only the DataLakes hold
+  // (a list of elected people): their tools read it, and say so when nothing is there
+  if (lake && route.primary === 'hors_perimetre') route = { primary: 'datalake', secondary: null };
+  if (lake && route.primary === 'synthese' && route.secondary === 'datalake') route = { primary: 'datalake', secondary: null };
   // A question naming an element of the dossier is about that element, not a
   // synthesis: small models misroute it there and answer from the card alone
   if ((route.primary === 'synthese' || route.primary === 'hors_perimetre')

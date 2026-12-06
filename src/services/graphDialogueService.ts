@@ -79,15 +79,26 @@ export async function readyLake(dossierId: string): Promise<LakeAccess | null> {
     } catch { /* idem */ }
   }
   if (lakes.length === 0) return null;
+  // The DataLake the analyst's view shows (contract 8): named in the landmarks, read first
+  let shown: string | undefined;
+  if (typeof api.scope === 'function') {
+    try {
+      const scope = await api.scope(dossierId, { limit: 0 });
+      if (scope) shown = scope.referential ?? DOSSIER_LAKE_ID;
+    } catch { /* not told: none put first */ }
+  }
+  if (shown !== undefined && lakes.some((l) => l.id === shown)) lakes.sort((a, b) => Number(b.id === shown) - Number(a.id === shown));
+  else shown = undefined;
   const copyOrigin = typeof api.copyOrigin === 'function' ? api.copyOrigin.bind(api) : undefined;
-  return { lakes, originProperty: api.originProperty, ...(copyOrigin && { copyOrigin }) };
+  return { lakes, originProperty: api.originProperty, ...(shown !== undefined && { shown }), ...(copyOrigin && { copyOrigin }) };
 }
 
 /** Lines of the dossier card for its DataLakes: name and size (the rows stay out of the graph) */
 async function lakeCardLine(lake: LakeAccess | null): Promise<string> {
   if (!lake) return '';
   const lines = await Promise.all(lake.lakes.map(async (l) => {
-    const what = l.id === DOSSIER_LAKE_ID ? l.name : `Référentiel « ${l.name} »`;
+    const what = (l.id === DOSSIER_LAKE_ID ? l.name : `Référentiel « ${l.name} »`)
+      + (l.id === lake.shown ? ' — affiché dans la vue de l\'analyste' : '');
     try {
       const { elements, links } = await l.reads.count();
       return `${what} (hors du graphe, lu avec les outils lake_) : ${elements} éléments, ${links} liens`;
@@ -313,7 +324,9 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
       // Room for reasoning models to think before the short JSON answer
       const routeCfg = { ...withTaskBudget(config, 'classify'), temperature: 0 };
       routeCfg.maxTokens = Math.max(1024, routeCfg.maxTokens ?? 0);
-      const user = stateText ? `${stateText}\n\nQuestion : ${question}` : question;
+      // The DataLakes and their size: a question on what only they hold (a list of elected people) is theirs
+      const lakes = lakeLine ? `DataLakes du dossier :\n${privacy ? privacy.sanitize(lakeLine) : lakeLine}` : '';
+      const user = [lakes, stateText, `Question : ${question}`].filter(Boolean).join('\n\n');
       return sendMessageNonStreaming(routeCfg, [
         // The DataLake category only when there is one
         { role: 'system', content: (sections.route ?? '').replaceAll('{{DATALAKE}}', () => lake && sections.route_datalake ? `${sections.route_datalake}\n` : '') },

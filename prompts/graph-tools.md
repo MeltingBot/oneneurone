@@ -103,7 +103,7 @@ Exemple : {"a": "d4", "b": "d17", "from": "2024-05", "limit": 20}
 
 ## lake_activity
 
-Activité d'un élément du DataLake dans le temps : ses liens datés comptés par tranches égales de la période (toute son activité par défaut), avec le premier, le dernier et le pic.
+Activité d'un élément du DataLake dans le temps : ses liens datés comptés par tranches égales de la période (toute son activité par défaut), avec le pic. first et last : la date de son premier et de son dernier lien, quelle que soit la période.
 Exemple : {"id": "d4", "buckets": 12}
 
 ## lake_query

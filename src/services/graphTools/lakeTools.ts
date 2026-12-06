@@ -134,6 +134,14 @@ const NOTES_MAX = 300;
 const PROP_MAX = 200;
 const MAX_PROPS = 25;
 const FAR = 8.64e15;
+/** Property of a graph element copied from a referential (not the dossier's DataLake): ZN's REFERENTIAL_ID_PROPERTY */
+const REFERENTIAL_PROPERTY = 'DataLakeRef';
+
+/** The dossier's DataLake row a graph element was copied from, as ZN's originOf: none for a referential's copy */
+function originOf(props: [string, string][], key: string): string | null {
+  if (props.some(([k, v]) => k === REFERENTIAL_PROPERTY && v)) return null;
+  return props.find(([k]) => k === key)?.[1] || null;
+}
 
 /** Run one DataLake tool call. Never throws: errors come back as `{ error, message, … }`. */
 export async function runLakeTool(name: string, args: unknown, ctx: LakeContext): Promise<ToolResult> {
@@ -190,7 +198,7 @@ function graphCopies(ctx: LakeContext): Map<string, string> {
   if (hit && hit.key === key) return hit.map;
   const map = new Map<string, string>();
   for (const e of index.elements.values()) {
-    const v = e.props.find(([k]) => k === key)?.[1];
+    const v = originOf(e.props, key);
     if (v && !map.has(v)) map.set(v, e.id);
   }
   originCache.set(index, { key, map });
@@ -288,7 +296,7 @@ async function resolveRow(ctx: LakeContext, ref: string, param: string): Promise
   // A graph element: the row it was copied from
   const fromGraph = (elementId: string) => {
     const e = ctx.session.index.elements.get(elementId);
-    return e?.props.find(([k]) => k === ctx.lake.api.originProperty)?.[1] ?? null;
+    return e ? originOf(e.props, ctx.lake.api.originProperty) : null;
   };
   if (/^e\d+$/i.test(text)) {
     const id = ctx.session.uuid(text);
@@ -415,19 +423,34 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
   async lake_activity(a, ctx) {
     const ref = await resolveRow(ctx, String(a.id), 'id');
     const buckets = (a.buckets as number | undefined) ?? 12;
-    const res = await ctx.lake.api.histogram(ctx.lake.dossierId, ref.id, buckets, periodOf(a));
-    if (!res) return { of: rowRef(ctx, ref.id, ref.label), dated_links: 0 };
+    const of = rowRef(ctx, ref.id, ref.label);
+    // Its first and last dated links: ZN's span without a period
+    const whole = await ctx.lake.api.histogram(ctx.lake.dossierId, ref.id, 1, undefined);
+    if (!whole) return { of, dated_links: 0 };
+    const [first, last] = whole.span;
+    const asked = periodOf(a);
+    // A bound left out is its first or last link, never the far past or future (one slice otherwise)
+    const window: LakePeriod | undefined = asked
+      ? [asked[0] === -FAR ? first : asked[0], asked[1] === FAR ? last : asked[1]]
+      : undefined;
+    const res = window && window[0] > window[1] ? null
+      : await ctx.lake.api.histogram(ctx.lake.dossierId, ref.id, buckets, window);
+    const base = {
+      of,
+      first: fmtTime(first),
+      last: fmtTime(last),
+      period: window ? `${fmtTime(window[0])} → ${fmtTime(window[1])}` : undefined,
+    };
+    if (!res) return compact({ ...base, dated_links: 0 });
     const [t0, t1] = res.span;
     const width = (t1 - t0) / res.counts.length;
     const total = res.counts.reduce((n, c) => n + c, 0);
     const slices = res.counts.map((count, i) => ({ from: t0 + i * width, to: t0 + (i + 1) * width, count }));
     const peak = slices.reduce((m, s) => (s.count > m.count ? s : m), slices[0]!);
     return compact({
-      of: rowRef(ctx, ref.id, ref.label),
+      ...base,
       dated_links: total,
-      first: fmtTime(t0),
-      last: fmtTime(t1),
-      peak: { from: fmtTime(peak.from), to: fmtTime(peak.to), count: peak.count },
+      peak: total > 0 ? { from: fmtTime(peak.from), to: fmtTime(peak.to), count: peak.count } : undefined,
       slices: slices.filter((s) => s.count > 0).map((s) => ({ from: fmtTime(s.from), to: fmtTime(s.to), count: s.count })),
     });
   },

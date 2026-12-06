@@ -638,7 +638,8 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       kind,
       found: truncated ? undefined : all.length,
       found_at_least: truncated ? all.length : undefined,
-      sites,
+      sites: truncated ? undefined : sites,
+      sites_at_least: truncated ? sites : undefined,
       shown: shown.length,
       results: shown,
       failed,
@@ -706,7 +707,9 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       const res = await lake.reads.query(text, { limit });
       if (res.status !== 'done') return { lake, refusal: queryRefusal(res) };
       if (res.kind === 'elements') {
-        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: siteEntries(ctx, res.rows.map((row) => ({ lake, row }))).entries }) };
+        // total: the rows matching; rows: those of the page read, one entry per site
+        const { entries } = siteEntries(ctx, res.rows.map((row) => ({ lake, row })));
+        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, read: res.rows.length, shown: entries.length, rows: entries }) };
       }
       const labels = await labelsOf(ctx, lake, res.rows.flatMap((l) => [l.fromId, l.toId]));
       return {

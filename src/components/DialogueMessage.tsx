@@ -360,6 +360,7 @@ export function DialogueMessage({ message, onEntityClick, onShowElements, onSele
             <button
               key={sel.lake}
               onClick={() => onSelectLake(sel)}
+              title={sel.query}
               className="mt-1.5 mr-3 text-xs text-text-secondary hover:text-text-primary underline"
             >
               {(opens ? t('tools_lake_query', { count }) : t('tools_lake_select', { count })) + where}

@@ -96,6 +96,23 @@ export interface ConversationMessage {
   toolInfo?: { route: string; transport: 'native' | 'json'; nudged?: boolean };
   /** Tool mode: DataLake rows the answer cites, linked by their label */
   lakeLinks?: LakeLink[];
+  /** Tool mode: rows to select in each DataLake, on the analyst's click (cited rows and the query answered) */
+  lakeSelections?: LakeSelection[];
+}
+
+/** What an answer offers to select in one DataLake: the rows it cites and its last query's answer */
+/** Rows a DataLake selection holds; past that, ZN opens the query in its query panel (its ADD_LIMIT) */
+export const LAKE_SELECT_LIMIT = 500;
+
+export interface LakeSelection {
+  /** 'dossier' or a referential's id */
+  lake: string;
+  /** Its name, when the dossier reads several DataLakes */
+  name?: string;
+  ids: string[];
+  query?: string;
+  /** Rows the query matches */
+  total?: number;
 }
 
 /** A DataLake row cited in an answer: its label, its DataLake ('dossier' or a referential's id) and id */

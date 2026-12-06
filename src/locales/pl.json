@@ -443,6 +443,8 @@
   "privacy_declared_local": "Punkt dostępu zadeklarowany jako lokalny: dane trafiają na wskazany serwer, bez podglądu i pseudonimizacji.",
   "tools_log": "Dziennik narzędzi (wywołania: {{count}})",
   "tools_show": "Pokaż na kanwie ({{count}})",
+  "tools_lake_select": "Zaznacz w DataLake ({{count}})",
+  "tools_lake_query": "Otwórz zapytanie w DataLake ({{count}})",
   "tools_unverified": "Odwołania nieobecne w wynikach narzędzi, niezweryfikowane: {{refs}}",
   "tools_failure_truncated": "Odpowiedź została ucięta z braku miejsca. Zadaj bardziej precyzyjne pytanie.",
   "tools_failure_too_many_calls": "Brak odpowiedzi po maksymalnej liczbie wywołań narzędzi. Zadaj bardziej precyzyjne pytanie.",

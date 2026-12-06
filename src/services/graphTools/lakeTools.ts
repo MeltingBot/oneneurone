@@ -66,7 +66,8 @@ export interface LakeReads {
   search(text: string, o?: { limit?: number; in?: 'elements' | 'links' }): Promise<{ hits: Array<LakeElementRow | LakeLinkRow>; next: string | null }>;
   get(ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts(id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
-  query(text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  /** `build` (contract 9): the indexes it lacks built first, as ZN's query panel builds them; ignored before */
+  query(text: string, o?: { limit?: number; build?: boolean }): Promise<LakeQueryResult>;
   /** Contract 8 */
   linksAmong?(ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
 }
@@ -95,7 +96,7 @@ export interface LakeAPI {
     Promise<{ hits: Array<LakeElementRow | LakeLinkRow>; next: string | null }>;
   get?(dossierId: string, ids: string[], o?: { in?: 'elements' | 'links' }): Promise<Array<LakeElementRow | LakeLinkRow | null>>;
   contacts?(dossierId: string, id: string, o: { limit: number; period?: LakePeriod }): Promise<{ contacts: LakeContact[]; total: number }>;
-  query?(dossierId: string, text: string, o?: { limit?: number }): Promise<LakeQueryResult>;
+  query?(dossierId: string, text: string, o?: { limit?: number; build?: boolean }): Promise<LakeQueryResult>;
   /** Contract 7 */
   referentials?(dossierId: string): Promise<Array<{ id: string; name: string; elements: number; links: number }>>;
   referential?(dossierId: string, referentialId: string): LakeReads;
@@ -105,6 +106,10 @@ export interface LakeAPI {
   linksAmong?(dossierId: string, ids: string[], o: { limit: number }): Promise<{ links: LakeLinkRow[]; truncated: boolean }>;
   scope?(dossierId: string, o: { limit: number }): Promise<LakeScope | null>;
   onScopeChange?(dossierId: string, cb: () => void): () => void;
+  /** Contract 10: rows selected in a DataLake on the analyst's click; past 500, the query opened in ZN's query panel */
+  select?(dossierId: string, target: { referential?: string | null; ids?: string[]; query?: string }): Promise<
+    | { status: 'picked'; count: number } | { status: 'query'; total: number | null }
+    | { status: 'invalid'; message: string } | { status: 'refused' }>;
 }
 
 /** Contract of `api.datalake` the tools need on the dossier's own DataLake (get, contacts, query) */
@@ -638,7 +643,8 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
       kind,
       found: truncated ? undefined : all.length,
       found_at_least: truncated ? all.length : undefined,
-      sites,
+      sites: truncated ? undefined : sites,
+      sites_at_least: truncated ? sites : undefined,
       shown: shown.length,
       results: shown,
       failed,
@@ -703,10 +709,14 @@ const IMPL: Record<LakeToolName, (a: Args, ctx: LakeContext) => Promise<ToolResu
     const limit = (a.limit as number | undefined) ?? 20;
     const text = decoded(ctx, String(a.query));
     const { done, failed } = await onEach(ctx, lakesFor(ctx, a.lake), async (lake) => {
-      const res = await lake.reads.query(text, { limit });
+      // The indexes it lacks built by ZN (contract 9), as its query panel would: a count answered, not refused
+      const res = await lake.reads.query(text, { limit, build: true });
       if (res.status !== 'done') return { lake, refusal: queryRefusal(res) };
       if (res.kind === 'elements') {
-        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, shown: res.rows.length, rows: siteEntries(ctx, res.rows.map((row) => ({ lake, row }))).entries }) };
+        // total: the rows matching; rows: those of the page read, one entry per site
+        const { entries } = siteEntries(ctx, res.rows.map((row) => ({ lake, row })));
+        ctx.session.noteLakeQuery(lake.id, text, res.total);
+        return { lake, answer: compact({ lake: lakeTag(ctx, lake), kind: 'elements', total: res.total, read: res.rows.length, shown: entries.length, rows: entries }) };
       }
       const labels = await labelsOf(ctx, lake, res.rows.flatMap((l) => [l.fromId, l.toId]));
       return {

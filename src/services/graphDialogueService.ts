@@ -4,7 +4,7 @@
 // and the privacy settings. Used when the graph context does not fit the
 // model window: the model then reads the dossier through the tools.
 
-import type { SynapseConfig, LLMMessage, ToolLogEntry, SanitizeMap, LakeLink } from '../types/neurone.ts';
+import type { SynapseConfig, LLMMessage, ToolLogEntry, SanitizeMap, LakeLink, LakeSelection } from '../types/neurone.ts';
 import { useNeuroneStore } from '../stores/neuroneStore.ts';
 import { sendMessageNonStreaming, sendToolTurn, supportsToolCalling, withTaskBudget } from './synapseService.ts';
 import { ProviderError } from './providerError.ts';
@@ -187,7 +187,18 @@ export interface ToolAnswer {
   showIds: string[];
   /** DataLake rows the answer cites, by label: links to them in the DataLake's views */
   lakeLinks: LakeLink[];
+  /** Rows to select in each DataLake on the analyst's click: those cited, and the last query's answer */
+  lakeSelections: LakeSelection[];
   info: { route: string; transport: 'native' | 'json'; nudged?: boolean };
+}
+
+/** Per DataLake, the rows an answer cites and the last query it ran there (a query matching nothing left out) */
+function lakeSelections(links: LakeLink[], queries: Map<string, { text: string; total: number }>): LakeSelection[] {
+  const byLake = new Map<string, LakeSelection>();
+  const of = (lake: string) => byLake.get(lake) ?? byLake.set(lake, { lake, ids: [] }).get(lake)!;
+  for (const l of links) if (!of(l.lake).ids.includes(l.row)) of(l.lake).ids.push(l.row);
+  for (const [lake, q] of queries) if (q.total > 0) Object.assign(of(lake), { query: q.text, total: q.total });
+  return [...byLake.values()];
 }
 
 function escapeRe(s: string): string {
@@ -317,6 +328,8 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
     },
   };
 
+  // Queries of an earlier answer left noted (a failed one) are not this answer's
+  session.takeLakeQueries();
   const result = await runToolLoop({
     question: input.question,
     questionContext: input.frame,
@@ -338,6 +351,13 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
     onStep: input.onStep,
   });
   const labelOf = (uuid: string) => index.elements.get(uuid)?.label;
+  const lakeLinks: LakeLink[] = result.cited.flatMap((c) => {
+    if (c.kind !== 'd') return [];
+    const label = session.lakeLabel(c.uuid);
+    const { lakeId, rowId } = splitKey(c.uuid);
+    return label ? [{ label, lake: lakeId, row: rowId }] : [];
+  });
+  const queries = session.takeLakeQueries();
   return {
     result,
     content: result.kind === 'answer' ? formatToolAnswer(result, labelOf, (id) => session.lakeLabel(id) || undefined) : '',
@@ -349,12 +369,11 @@ export async function askWithTools(input: AskWithToolsInput): Promise<ToolAnswer
     })),
     unverifiedRefs: result.unknownRefs,
     showIds: result.show,
-    lakeLinks: result.cited.flatMap((c) => {
-      if (c.kind !== 'd') return [];
-      const label = session.lakeLabel(c.uuid);
-      const { lakeId, rowId } = splitKey(c.uuid);
-      return label ? [{ label, lake: lakeId, row: rowId }] : [];
-    }),
+    lakeLinks,
+    lakeSelections: result.kind === 'answer' && lake
+      ? lakeSelections(lakeLinks, queries).map((sel) => lake.lakes.length > 1
+        ? { ...sel, name: lake.lakes.find((l) => l.id === sel.lake)?.name } : sel)
+      : [],
     info: {
       route: result.route ? [result.route.primary, result.route.secondary].filter(Boolean).join(' + ') : '',
       transport,

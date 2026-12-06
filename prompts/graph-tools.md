@@ -8,7 +8,7 @@ Identifiants : `e12` élément, `v3` événement, `s2` ensemble. Un paramètre q
 
 ## datalake
 
-Identifiants des DataLakes : `d4` élément, `k9` lien. Le dossier peut avoir son DataLake et des référentiels (DataLakes partagés entre dossiers), nommés dans les repères ; avec plusieurs, chaque ligne porte le nom du sien (lake). Un élément du graphe copié d'un DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié d'un DataLake (`e12`) ou un libellé. Les lignes d'un même site (même libellé, même position) forment une seule entrée : rows en donne le nombre, other_ids les autres identifiants, common leurs propriétés communes, varies les valeurs distinctes des autres ; nomme le site une fois par son libellé.
+Identifiants des DataLakes : `d4` élément, `k9` lien. Le dossier peut avoir son DataLake et des référentiels (DataLakes partagés entre dossiers), nommés dans les repères ; avec plusieurs, chaque ligne porte le nom du sien (lake). Un élément du graphe copié d'un DataLake (in_graph) et sa ligne sont le même objet. Un paramètre lake_ qui attend un élément accepte aussi `d4`, un élément du graphe copié d'un DataLake (`e12`) ou un libellé. Les lignes d'un même site (même libellé, même position) forment une seule entrée : rows en donne le nombre, other_ids les autres identifiants, common leurs propriétés communes, varies les valeurs distinctes des autres ; nomme le site une fois par son libellé. Les nombres se lisent dans les champs de comptage, jamais dans shown (ce qui est affiché) : found (lignes trouvées ; found_at_least, un minimum, quand la lecture est partielle), sites (lieux distincts), total (lignes répondant à une requête). Pour « combien », donne les lignes et les sites.
 
 ## find
 
@@ -93,7 +93,7 @@ Exemple : {"id": "d4"}
 
 ## lake_near
 
-Lignes localisées des DataLakes à moins de km kilomètres d'un point, les plus proches d'abord, avec leur distance. kind restreint à une catégorie (celle des lignes, ex. « Antenne Relais ») ; lake à un DataLake. Le point vient d'un résultat d'outil (geo d'une ligne ou position d'un élément), ou des coordonnées d'un lieu public (voir les consignes).
+Lignes localisées des DataLakes à moins de km kilomètres d'un point, les plus proches d'abord, avec leur distance, regroupées par site. found et sites comptent tout le rayon, results n'en montre que limit. kind restreint à une catégorie (celle des lignes, ex. « Antenne Relais ») ; lake à un DataLake. Le point vient d'un résultat d'outil (geo d'une ligne ou position d'un élément), ou des coordonnées d'un lieu public (voir les consignes).
 Exemple : {"lat": 46.62, "lng": -0.27, "km": 10, "kind": "Antenne Relais", "limit": 30}
 
 ## lake_contacts
@@ -113,8 +113,8 @@ Exemple : {"id": "d4", "buckets": 12}
 
 ## lake_query
 
-Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Seuls les index existants servent : une requête qui en demande un autre est refusée, avec la raison. Renvoie le total et une page de lignes. Pour une distance à un point, utilisez lake_near.
-Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
+Requête ZNQuery sur les DataLakes (ou celui nommé par lake), comme le panneau Requête : éléments par défaut, liens avec type = "link". Les index qui manquent sont construits par ZeroNeurone, comme le fait le panneau (quelques secondes sur un gros DataLake) ; une requête que seule une lecture complète servirait est refusée, avec la raison. Renvoie total (toutes les lignes qui répondent) et une page de lignes (read), regroupées par site (shown entrées). Pour compter des lignes (« combien de… »), c'est l'outil : total est le compte exact, lake_search n'en donne pas. Pour une distance à un point, utilisez lake_near.
+Exemples : {"query": "label CONTAINS \"Martin\""} · {"query": "operateur = \"FREE MOBILE\" AND NOT departement IN (\"971\", \"972\", \"973\", \"974\", \"976\")", "limit": 1} · {"query": "type = \"link\" AND from.label = \"Martin\" AND date >= \"2024-03-01\""}
 
 ## where
 

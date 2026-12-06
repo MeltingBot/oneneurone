@@ -443,6 +443,8 @@
   "privacy_declared_local": "Lokal gisa deklaratutako sarbide-puntua: datuak adierazitako zerbitzarira doaz, aurrebistarik eta pseudonimizaziorik gabe.",
   "tools_log": "Tresnen erregistroa ({{count}} dei)",
   "tools_show": "Erakutsi oihalean ({{count}})",
+  "tools_lake_select": "Hautatu DataLake-an ({{count}})",
+  "tools_lake_query": "Ireki kontsulta DataLake-an ({{count}})",
   "tools_unverified": "Tresnen emaitzetan ez dauden erreferentziak, egiaztatu gabeak: {{refs}}",
   "tools_failure_truncated": "Erantzuna moztu egin da lekurik ezean. Egin galdera zehatzagoa.",
   "tools_failure_too_many_calls": "Ez dago erantzunik tresna-dei kopuru maximoaren ondoren. Egin galdera zehatzagoa.",

@@ -458,6 +458,8 @@
   "privacy_declared_local": "Endpoint declared local: data goes to the server given, without preview or pseudonymization.",
   "tools_log": "Tool log ({{count}} calls)",
   "tools_show": "Show on the canvas ({{count}})",
+  "tools_lake_select": "Select in the DataLake ({{count}})",
+  "tools_lake_query": "Open the query in the DataLake ({{count}})",
   "tools_unverified": "References missing from the tool results, not verified: {{refs}}",
   "tools_failure_truncated": "The answer was cut for lack of room. Ask a more precise question.",
   "tools_failure_too_many_calls": "No answer after the maximum number of tool calls. Ask a more precise question.",

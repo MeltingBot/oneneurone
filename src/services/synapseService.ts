@@ -209,6 +209,14 @@ function anthropicThinksByDefault(model: string): boolean {
   return /claude-(opus|sonnet|haiku|fable|mythos)-[5-9]/i.test(model);
 }
 
+/** Whether the model's thinking is counted in its output budget: a cap sized
+ *  for the answer alone would leave it no room to write. */
+export function thinksInOutputBudget(config: Pick<SynapseConfig, 'provider' | 'model'>): boolean {
+  if (config.provider === 'anthropic') return anthropicThinksByDefault(config.model);
+  if (config.provider === 'openai') return openaiIsReasoningModel(config.model);
+  return false;
+}
+
 /** OpenAI reasoning models (o1, o3, o4, gpt-5…) also spend max_completion_tokens
  *  on reasoning. The `-chat` variants do not reason and cap output at 16384. */
 const OPENAI_REASONING_FLOOR = 32000;

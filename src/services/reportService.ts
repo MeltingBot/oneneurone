@@ -427,6 +427,8 @@ async function generateReportBySection(
   for (let i = 0; i < sections.length; i++) {
     const sec = sections[i]!;
     try {
+      // Stopped before this section's request (the next one listens too late)
+      signal?.throwIfAborted();
       const sectionPrompt = fillPlaceholder(fillPlaceholder(fillPlaceholder(
         getPrompt('report-section-large', {
           SECTION_NUMBER: String(i + 1),

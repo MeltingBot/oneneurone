@@ -117,7 +117,8 @@ export function parseSectionsFromMarkdown(markdown: string): { title: string; co
 export function injectElementLinks(content: string, elements: { id: string; label: string }[]): string {
   // Strip all LLM-generated [[...|...]] links — the LLM invents UUIDs that don't exist.
   // Keep only the label text, preserve surrounding bold markers.
-  let result = content.replace(/\[\[([^|\]]+)\|[^\]]+\]\]/g, '$1');
+  // In a table the model escapes the pipe ([[Label\|id]], as GFM asks): the backslash goes too
+  let result = content.replace(/\[\[([^|\]]+?)\\*\|[^\]]+\]\]/g, '$1');
 
   // Sort by label length descending to match longer labels first
   const sorted = [...elements].sort((a, b) => b.label.length - a.label.length);

@@ -478,7 +478,7 @@ function describeSet(ctx: ToolContext, set: NamedSet): ToolResult {
 /** Markdown notes as one plain line */
 function plainText(md: string): string {
   return md
-    .replace(/\[\[([^|\]]+)(?:\|[^\]]*)?\]\]/g, '$1')
+    .replace(/\[\[([^|\]]+?)(?:\\*\|[^\]]*)?\]\]/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.|>)\s+/gm, '')
     .replace(/[*_`~]+/g, '')

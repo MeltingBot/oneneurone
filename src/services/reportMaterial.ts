@@ -32,7 +32,7 @@ export interface ReportMaterial {
 /** Elements a text cites: [[Label|uuid]] references, then full labels written in it */
 export function elementsCitedIn(index: GraphIndex, text: string): string[] {
   const ids = new Set<string>();
-  for (const m of text.matchAll(/\[\[[^|\]]+\|([^\]]+)\]\]/g)) if (index.elements.has(m[1]!)) ids.add(m[1]!);
+  for (const m of text.matchAll(/\[\[[^|\]]+?\\*\|([^\]]+)\]\]/g)) if (index.elements.has(m[1]!)) ids.add(m[1]!);
   for (const id of index.labelsIn(text, 500)) ids.add(id);
   return [...ids];
 }
@@ -131,7 +131,7 @@ export function withoutShortIds(text: string, session: ToolSession): string {
   // A ZN reference written with a short id ("[[Label|e12]]", as the report
   // prompts ask for one with a uuid): the label in bold, which the report
   // then links to the element like any other name
-  let out = text.replace(/(\*{0,2})\[\[([^|\]]+)\|\s*(e\d{1,5})\s*\]\](\*{0,2})/g, (_m, _b1: string, label: string, ref: string) => {
+  let out = text.replace(/(\*{0,2})\[\[([^|\]]+?)\\*\|\s*(e\d{1,5})\s*\]\](\*{0,2})/g, (_m, _b1: string, label: string, ref: string) => {
     const uuid = session.uuid(ref);
     const known = uuid ? session.index.elements.get(uuid)?.label : undefined;
     return `**${known ?? label.trim()}**`;

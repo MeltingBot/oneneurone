@@ -54,6 +54,11 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
     instructions: string;
   } | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // The generation running: cancelling the preview stops its requests
+  const generationRef = useRef<AbortController | null>(null);
+
+  // Leaving the report stops the generation too
+  useEffect(() => () => generationRef.current?.abort(), []);
 
   // Load analyst templates once (Mode One only)
   useEffect(() => {
@@ -101,7 +106,17 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
     startGeneration(target, instr);
   };
 
+  const stopGeneration = () => {
+    generationRef.current?.abort();
+    generationRef.current = null;
+  };
+
   const startGeneration = (target: ReportTarget, instr: string) => {
+    stopGeneration();
+    const controller = new AbortController();
+    generationRef.current = controller;
+    // A stopped generation writes nothing more to the preview
+    const current = () => generationRef.current === controller;
     const store = useNeuroneStore.getState();
     store.setReportLabel(targetLabel(target));
     store.setReportGenerating(true);
@@ -115,13 +130,17 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
       synapseConfig,
       dossierId,
       target,
-      (chunk) => useNeuroneStore.getState().appendReportStreamingContent(chunk),
-      undefined,
+      (chunk) => { if (current()) useNeuroneStore.getState().appendReportStreamingContent(chunk); },
+      controller.signal,
       instr,
     ).then((sections) => {
+      if (!current()) return;
+      generationRef.current = null;
       useNeuroneStore.getState().setReportGeneratedSections(sections);
       useNeuroneStore.getState().setReportGenerating(false);
     }).catch((err) => {
+      if (!current()) return;
+      generationRef.current = null;
       // Stopped midway (error or stop): the sections already written can still be inserted
       const partial = err instanceof PartialReportError;
       const reason = partial ? err.reason : err;
@@ -299,6 +318,7 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
       {showGenerationPreview && (
         <ReportGenerationPreview
           onClose={() => {
+            stopGeneration();
             setShowGenerationPreview(false);
             useNeuroneStore.getState().clearReportGeneration();
           }}

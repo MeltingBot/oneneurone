@@ -5,7 +5,7 @@
 
 import { getHostAPI } from '../hostAPI.ts';
 import type { ReportSection } from 'zeroneurone-app/src/types/index.ts';
-import { sendMessage, sendMessageNonStreaming, withTaskBudget, ensureModelWindow, getInputCharBudget, CHARS_PER_TOKEN } from './synapseService.ts';
+import { sendMessage, sendMessageNonStreaming, withTaskBudget, thinksInOutputBudget, ensureModelWindow, getInputCharBudget, CHARS_PER_TOKEN } from './synapseService.ts';
 import { isRemoteEndpoint } from './endpointLocality.ts';
 import type { LLMTask } from './synapseService.ts';
 import { buildGraphContext, serializeContextWithin } from './contextBuilderService.ts';
@@ -547,10 +547,11 @@ function reportLengthPrompt(sections = 1): { prompt: string; words: number | nul
   return { prompt, words };
 }
 
-/** Output budget fitted to a length target (reasoning models keep theirs: they think in it) */
+/** Output budget fitted to a length target (models that think in it keep theirs:
+ *  Claude 5+ thinks before writing, and a cap sized for the words alone cuts the answer) */
 function withLengthBudget(config: SynapseConfig, words: number | null): SynapseConfig {
   const base = withTaskBudget(config, 'report');
-  if (words == null || config.provider === 'openai') return base;
+  if (words == null || config.provider === 'openai' || thinksInOutputBudget(config)) return base;
   const cap = Math.max(1500, words * 4);
   return { ...base, maxTokens: Math.min(base.maxTokens ?? cap, cap) };
 }

@@ -33,7 +33,7 @@ A chaque generation, un champ **Consignes** facultatif permet de preciser le cad
 
 > *Exemple : "Rapport destine au parquet, insister sur le volet financier, 2 pages maximum."*
 
-Les dernieres consignes du dossier sont gardees dans le navigateur et reprises a la generation suivante, quel que soit le registre. Videz le champ pour repartir sans consigne.
+Les dernieres consignes du dossier sont gardees et reprises a la generation suivante, quel que soit le registre. Elles partent avec l'export ZIP du dossier et reviennent a son import. Videz le champ pour repartir sans consigne.
 
 Les consignes orientent le contenu et le ton, mais ne peuvent pas affaiblir les regles de factualite : le Neurone n'invente rien et signale les lacunes.
 

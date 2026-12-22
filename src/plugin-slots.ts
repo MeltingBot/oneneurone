@@ -36,6 +36,7 @@ import type { ContextMenuExtension } from 'zeroneurone-app/src/types/plugins.ts'
 import { EXTRACTION_SERVICE, readerSource, type ReaderDocument } from './services/passageService.ts';
 import { setRequestGateHost } from './services/requestGate.ts';
 import { loadLockedProvider, CROSS_ANALYSIS_ENABLED } from './edition.ts';
+import { exportPrefs, importPrefs, type PrefsZip } from './services/prefsTransfer.ts';
 
 const PLUGIN_ID = 'oneneurone';
 
@@ -55,6 +56,18 @@ export async function registerSlots(): Promise<void> {
     api.unregisterPlugin?.(slot, isOurs);
     api.registerPlugin(slot, ext, PLUGIN_ID);
   };
+
+  // The dossier's instructions (dialogue, report) go with its ZIP
+  replaceInSlot('export:hooks', {
+    name: PLUGIN_ID,
+    pluginId: PLUGIN_ID,
+    onExport: (zip: PrefsZip, dossierId: string) => exportPrefs(zip, dossierId),
+  });
+  replaceInSlot('import:hooks', {
+    name: PLUGIN_ID,
+    pluginId: PLUGIN_ID,
+    onImport: (zip: PrefsZip, dossierId: string) => importPrefs(zip, dossierId),
+  });
 
   // Requests to a model: refused while the host suspends writes, reported to
   // its event bus (see services/requestGate.ts)

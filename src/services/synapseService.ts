@@ -55,6 +55,9 @@ export function getTokenBudget(task: LLMTask, provider: SynapseProvider): number
 
 /** Apply the right maxTokens for a given task, respecting user override for local providers.
  *  If model capabilities are known (from /v1/models), cap to max_completion_tokens. */
+/** Tasks that write long text in one streamed answer */
+const LONG_WRITING_TASKS: ReadonlySet<LLMTask> = new Set<LLMTask>(['report', 'section']);
+
 export function withTaskBudget(config: SynapseConfig, task: LLMTask): SynapseConfig {
   const defaultBudget = getTokenBudget(task, config.provider);
   const isLocal = config.provider === 'ollama' || config.provider === 'lmstudio';
@@ -64,9 +67,14 @@ export function withTaskBudget(config: SynapseConfig, task: LLMTask): SynapseCon
     budget = Math.max(defaultBudget, config.maxTokens);
   }
   // Claude models that always think (Claude 5+): thinking tokens count against
-  // max_tokens, so the task budget alone can be spent before any text is written
+  // max_tokens, so the task budget alone can be spent before any text is written.
+  // A report or a section gets the model's whole output (128K, streamed): a
+  // detailed report with thinking ran past 32K and was cut. It is a ceiling,
+  // only the tokens produced are billed.
   if (config.provider === 'anthropic' && anthropicThinksByDefault(config.model)) {
-    budget = Math.min(ANTHROPIC_MAX_OUTPUT, Math.max(ANTHROPIC_THINKING_FLOOR, budget * 2));
+    budget = LONG_WRITING_TASKS.has(task)
+      ? ANTHROPIC_MAX_OUTPUT
+      : Math.min(ANTHROPIC_MAX_OUTPUT, Math.max(ANTHROPIC_THINKING_FLOOR, budget * 2));
   }
   // OpenAI reasoning models: same story with their reasoning tokens
   if (config.provider === 'openai' && openaiIsReasoningModel(config.model)) {

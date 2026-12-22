@@ -13,6 +13,7 @@ import { getHostAPI } from '../hostAPI.ts';
 import { isRemoteEndpoint } from '../services/endpointLocality.ts';
 import { isAbortError, errorMessage } from '../services/providerError.ts';
 import { buildGraphContext } from '../services/contextBuilderService.ts';
+import { getDialoguePrefs, saveDialoguePrefs } from '../db/neuroneDb.ts';
 import { generateReport, verifyReport, getRegisterLabels, reportMaterialPreview, PartialReportError } from '../services/reportService.ts';
 import { ReportGenerationPreview } from './ReportGenerationPreview.tsx';
 import { ReportVerificationPanel } from './ReportVerificationPanel.tsx';
@@ -82,9 +83,11 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
   // Hide in mode zero, without config, or without report
   if (mode !== 'one' || !synapseConfig || !currentReport) return null;
 
-  const handleSelectTarget = (target: ReportTarget) => {
+  // The dossier's last report instructions come back with each report
+  const handleSelectTarget = async (target: ReportTarget) => {
     setShowDropdown(false);
-    setInstructions('');
+    const saved = await getDialoguePrefs(dossierId).catch(() => undefined);
+    setInstructions(saved?.reportInstructions ?? '');
     setOptionsTarget(target);
   };
 
@@ -93,6 +96,9 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
     const target = optionsTarget;
     const instr = instructions;
     setOptionsTarget(null);
+    void saveDialoguePrefs({ dossierId, reportInstructions: instr }).catch((err: unknown) => {
+      console.warn('[OneNeurone] report instructions not saved:', err);
+    });
 
     // Cloud + preview → show ContextPreview first
     const cloudPreview = useNeuroneStore.getState().cloudPreviewEnabled;
@@ -197,7 +203,7 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
             {REGISTERS.map((reg) => (
               <button
                 key={reg}
-                onClick={() => handleSelectTarget(reg)}
+                onClick={() => void handleSelectTarget(reg)}
                 className="w-full text-left px-3 py-1.5 text-xs text-text-primary hover:bg-bg-secondary"
               >
                 {getRegisterLabels()[reg]}
@@ -212,7 +218,7 @@ export function ReportAssist({ dossierId }: ReportToolbarPluginProps) {
                 {reportTemplates.map((tpl) => (
                   <button
                     key={tpl.id}
-                    onClick={() => handleSelectTarget(tpl)}
+                    onClick={() => void handleSelectTarget(tpl)}
                     className="w-full text-left px-3 py-1.5 text-xs text-text-primary hover:bg-bg-secondary truncate"
                   >
                     {tpl.name}

@@ -372,6 +372,8 @@ export interface DocumentRef {
 export interface DialoguePrefs {
   dossierId: string;
   instructions: string;
+  /** The last instructions given for a report of this dossier */
+  reportInstructions?: string;
   updatedAt: Date;
 }
 

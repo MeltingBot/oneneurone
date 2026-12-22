@@ -601,11 +601,19 @@ export async function getDialoguePrefs(dossierId: string): Promise<DialoguePrefs
   return neuroneDb.dialoguePrefs.get(dossierId);
 }
 
-export async function saveDialoguePrefs(prefs: DialoguePrefs): Promise<void> {
-  if (prefs.instructions.trim() === '') {
+/** Saves the fields given, keeping the others; the row goes once both instructions are empty. */
+export async function saveDialoguePrefs(prefs: Partial<DialoguePrefs> & { dossierId: string }): Promise<void> {
+  const before = await neuroneDb.dialoguePrefs.get(prefs.dossierId);
+  const next: DialoguePrefs = {
+    instructions: '',
+    ...before,
+    ...prefs,
+    updatedAt: new Date(),
+  };
+  if (next.instructions.trim() === '' && !next.reportInstructions?.trim()) {
     await neuroneDb.dialoguePrefs.delete(prefs.dossierId);
   } else {
-    await neuroneDb.dialoguePrefs.put(prefs);
+    await neuroneDb.dialoguePrefs.put(next);
   }
 }
 

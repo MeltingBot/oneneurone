@@ -1020,6 +1020,14 @@ const DEFAULT_WINDOW: Record<SynapseProvider, number> = {
   transformersjs: 4096,
 };
 
+/** Claude models with a 1M window (Opus / Sonnet 4.6+, Claude 5+): OneNeurone
+ *  uses 400K of it, a cost ceiling on very large dossiers (beyond, the report
+ *  goes section by section). */
+const ANTHROPIC_LARGE_WINDOW = 400000;
+function anthropicHasLargeWindow(model: string): boolean {
+  return /claude-(opus|sonnet)-4-[6-9]/i.test(model) || anthropicThinksByDefault(model);
+}
+
 /** Room kept for the instructions, the chat template and tokenizer variance. */
 const PROMPT_RESERVE = 3000;
 
@@ -1035,7 +1043,10 @@ export function getModelWindow(config: SynapseConfig): number {
     return Math.max(MAX_NUM_CTX, (config.maxTokens ?? 4096) * 2);
   }
   const lockedWindow = PROVIDERS_LOCKED ? getLockedProvider()?.contextWindow : undefined;
-  return _modelCapsCache.get(config.model)?.contextLength ?? lockedWindow ?? DEFAULT_WINDOW[config.provider] ?? DEFAULT_WINDOW.custom;
+  const assumed = config.provider === 'anthropic' && anthropicHasLargeWindow(config.model)
+    ? ANTHROPIC_LARGE_WINDOW
+    : DEFAULT_WINDOW[config.provider] ?? DEFAULT_WINDOW.custom;
+  return _modelCapsCache.get(config.model)?.contextLength ?? lockedWindow ?? assumed;
 }
 
 /** Tokens left for the data of a request: window − output budget − instructions. */

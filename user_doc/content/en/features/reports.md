@@ -33,7 +33,7 @@ Each generation offers an optional **Instructions** field to frame the report wi
 
 > *Example: "Report for the prosecutor's office, focus on the financial aspects, 2 pages maximum."*
 
-The dossier's last instructions are kept in the browser and filled in at the next generation, whatever the register. Clear the field to start without instructions.
+The dossier's last instructions are kept and filled in at the next generation, whatever the register. They go with the dossier's ZIP export and come back when it is imported. Clear the field to start without instructions.
 
 Instructions steer the content and tone, but cannot weaken the factuality rules: the Neurone invents nothing and flags gaps.
 

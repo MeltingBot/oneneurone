@@ -78,7 +78,10 @@ export function withTaskBudget(config: SynapseConfig, task: LLMTask): SynapseCon
   }
   // OpenAI reasoning models: same story with their reasoning tokens
   if (config.provider === 'openai' && openaiIsReasoningModel(config.model)) {
-    budget = Math.max(OPENAI_REASONING_FLOOR, budget);
+    // GPT-5+: a report or a section gets the whole output (128K), as Claude 5
+    budget = openaiHasLargeWindow(config.model) && LONG_WRITING_TASKS.has(task)
+      ? OPENAI_MAX_OUTPUT
+      : Math.max(OPENAI_REASONING_FLOOR, budget);
   }
   // Cap to model's max_completion_tokens if known
   const caps = _modelCapsCache.get(config.model);
@@ -228,6 +231,11 @@ export function thinksInOutputBudget(config: Pick<SynapseConfig, 'provider' | 'm
 /** OpenAI reasoning models (o1, o3, o4, gpt-5…) also spend max_completion_tokens
  *  on reasoning. The `-chat` variants do not reason and cap output at 16384. */
 const OPENAI_REASONING_FLOOR = 32000;
+const OPENAI_MAX_OUTPUT = 128000;
+/** GPT-5 and later (not the `-chat` variants, 128K): 400K window, 128K output */
+function openaiHasLargeWindow(model: string): boolean {
+  return /^gpt-([5-9]|\d{2,})/i.test(model) && !/chat/i.test(model);
+}
 function openaiIsReasoningModel(model: string): boolean {
   return /^(o[1-9]|gpt-5)/i.test(model) && !/chat/i.test(model);
 }
@@ -1020,10 +1028,10 @@ const DEFAULT_WINDOW: Record<SynapseProvider, number> = {
   transformersjs: 4096,
 };
 
-/** Claude models with a 1M window (Opus / Sonnet 4.6+, Claude 5+): OneNeurone
- *  uses 400K of it, a cost ceiling on very large dossiers (beyond, the report
- *  goes section by section). */
-const ANTHROPIC_LARGE_WINDOW = 400000;
+/** Window of the large models: Claude with 1M (Opus / Sonnet 4.6+, Claude 5+),
+ *  of which OneNeurone uses 400K, a cost ceiling on very large dossiers
+ *  (beyond, the report goes section by section); GPT-5+, whose window is 400K. */
+const LARGE_WINDOW = 400000;
 function anthropicHasLargeWindow(model: string): boolean {
   return /claude-(opus|sonnet)-4-[6-9]/i.test(model) || anthropicThinksByDefault(model);
 }
@@ -1043,8 +1051,10 @@ export function getModelWindow(config: SynapseConfig): number {
     return Math.max(MAX_NUM_CTX, (config.maxTokens ?? 4096) * 2);
   }
   const lockedWindow = PROVIDERS_LOCKED ? getLockedProvider()?.contextWindow : undefined;
-  const assumed = config.provider === 'anthropic' && anthropicHasLargeWindow(config.model)
-    ? ANTHROPIC_LARGE_WINDOW
+  const large = (config.provider === 'anthropic' && anthropicHasLargeWindow(config.model))
+    || (config.provider === 'openai' && openaiHasLargeWindow(config.model));
+  const assumed = large
+    ? LARGE_WINDOW
     : DEFAULT_WINDOW[config.provider] ?? DEFAULT_WINDOW.custom;
   return _modelCapsCache.get(config.model)?.contextLength ?? lockedWindow ?? assumed;
 }

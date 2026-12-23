@@ -15,6 +15,13 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    /* ZN 3.0 sources (../zeroneurone), checked here too, import NeuroneDB by
+       its package name: typed by its declarations, as in ZN. They are built
+       by `npx tsc -b` in ../zeroneurone (packages/neuronedb/dist/types). */
+    "paths": {
+      "neuronedb": ["../zeroneurone/packages/neuronedb/dist/types/index.d.ts"],
+      "neuronedb/parquet": ["../zeroneurone/packages/neuronedb/dist/types/parquet/index.d.ts"]
+    },
 
     /* Linting */
     "strict": true,

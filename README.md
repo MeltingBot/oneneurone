@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.7.0-blue" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.8.0-blue" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-3178C6" />
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB" />
   <img alt="License" src="https://img.shields.io/badge/license-EUPL--1.2-blue" />
@@ -282,4 +282,4 @@ Les **modeles de rapport personnalises** (globaux, non lies a un dossier) s'expo
 
 OneNeurone est distribue sous la [Licence publique de l'Union europeenne (EUPL) v. 1.2](LICENSE). Copyright (c) 2026 Yann Pilpré.
 
-ZeroNeurone est sous licence MIT.
+ZeroNeurone est sous licence EUPL-1.2 depuis la version 3.0 ; les versions 2.x et antérieures restent sous licence MIT.

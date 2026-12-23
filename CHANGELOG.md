@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.0 — 2026-12-23
+
+### Nouveautés
+
+- Rapport : les dernières consignes de génération sont gardées avec les préférences du dossier et reprises à l'ouverture suivante, quel que soit le registre. Les consignes du dialogue et celles du rapport ne s'effacent plus l'une l'autre.
+- Export : les consignes du rapport et du dialogue partent avec le ZIP du dossier (`oneneurone/prefs.json`) et reviennent à l'import ; un dossier qui a déjà les siennes les garde.
+
+### Correctifs
+
+- Fenêtre de contexte : Claude 4.6+ et Claude 5 (1M annoncés), ainsi que GPT-5 (hors variantes `-chat`), lisent jusqu'à 400K tokens par requête au lieu de 200K et 128K. C'est un plafond de coût : au-delà, un très gros dossier reste découpé en sections. Une fenêtre annoncée par le serveur ou le déploiement garde la priorité.
+- Rapport « Détaillé » non tronqué : avec Claude 5 et GPT-5, le rapport et ses sections prennent toute la sortie du modèle (128K) ; seuls les tokens produits sont facturés. Claude 5 garde aussi son budget de sortie, réflexion comprise.
+- Rapport : Annuler arrête vraiment la génération en cours ; ses morceaux n'arrivent plus dans la suivante.
+- Rapport : une référence `[[Libellé\|id]]` dans un tableau ne laisse plus de barre oblique ; le libellé reste relié à son élément.
+
 ## 1.7.0 — 2026-12-06
 
 - OneNeurone est distribue sous la licence EUPL-1.2 (fichier `LICENSE`).
